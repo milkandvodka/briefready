@@ -1,12 +1,6 @@
 "use client";
 import { FIELDS, type Item, type TraceStep } from "@/lib/engine";
-
-const STEP: Record<TraceStep["step"], string> = {
-  read: "Read the message against the website checklist",
-  verify: "Checked every quote word-for-word in the message",
-  repair: "Sent unmatched quotes back to the model to fix or drop",
-  critic: "Second, stricter review of every point",
-};
+import { STEP, took } from "./AgentSteps";
 import { segments } from "@/lib/highlight";
 
 const STATUS_TEXT = { confirmed: "Confirmed", unclear: "Unclear" } as const;
@@ -91,7 +85,7 @@ export function RequestPane(props: Omit<Props, "origin"> & { reply?: { text: str
               <li key={i} className="flex gap-2">
                 <span className="font-semibold text-pen">{i + 1}.</span>
                 <span>
-                  {STEP[t.step]}: <span className="text-ink-soft">{t.detail}{t.ms > 0 ? ` (${(t.ms / 1000).toFixed(1)} s)` : ""}</span>
+                  {STEP[t.step]}: <span className="text-ink-soft">{t.detail}{took(t.ms)}</span>
                 </span>
               </li>
             ))}

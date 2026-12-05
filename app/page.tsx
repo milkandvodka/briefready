@@ -1,12 +1,15 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { LiveSteps } from "@/components/AgentSteps";
 import { BriefPane } from "@/components/BriefPane";
 import { ReplyBox } from "@/components/ReplyBox";
 import { RequestPane } from "@/components/RequestPane";
 import { ReviewPane } from "@/components/ReviewPane";
 import { analyze, briefMarkdown, buildQuestions, MAX_CHARS, type Analysis, type FieldKey, type Item } from "@/lib/engine";
 import { applyReply, diffFields } from "@/lib/reply";
+import type { StepEvent } from "@/lib/agent";
 import { loadSaved, store, type Saved } from "@/lib/storage";
+import { readEvents } from "@/lib/stream";
 
 const SAMPLES = [
   { label: "“Build a modern website quickly”", text: "Build a modern website quickly." },
@@ -28,6 +31,7 @@ export default function Home() {
   const [s, setS] = useState(EMPTY);
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [steps, setSteps] = useState<StepEvent[]>([]); // the agent's live progress while busy
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [last, setLast] = useState<typeof EMPTY | null>(null); // the review "New request" replaced, for one-click return
@@ -66,12 +70,20 @@ export default function Home() {
     if (text.length > MAX_CHARS) return setError(`That's ${text.length} characters. Trim it to ${MAX_CHARS} or fewer.`), null;
     setError("");
     if (!useAi) return analyze(text);
+    setSteps([]);
     try {
-      const r = await fetch("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, questions }) });
-      const body = await r.json();
-      if (r.status === 400 || r.status === 413) return setError(body.error), null;
-      if (!r.ok) throw new Error(body.error);
-      return body;
+      const r = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/x-ndjson" },
+        body: JSON.stringify({ text, questions }),
+      });
+      if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
+      const { status, body } = await readEvents(r.body, (e) => setSteps((s) => [...s, e]));
+      const b = body as Analysis & { error?: string };
+      if (status === 400 || status === 413) return setError(b.error ?? "Check the text and try again."), null;
+      if (status === 429) return analyze(text, { notice: `${b.error ?? "Too many requests."} Meanwhile, this review was done by the rules in your browser.` });
+      if (status !== 200) throw new Error(b.error);
+      return b;
     } catch {
       return analyze(text, { notice: "Couldn't reach the AI service, so this review was done by the rules in your browser." });
     }
@@ -195,11 +207,7 @@ export default function Home() {
                 {input.length} / {MAX_CHARS}
               </span>
             </div>
-            {busy && useAi && (
-              <p role="status" className="text-sm text-pen">
-                Adaption AI is reading the message and checking its own work. This takes about 5 to 10 seconds.
-              </p>
-            )}
+            {busy && useAi && <LiveSteps events={steps} />}
             {error && (
               <p role="alert" className="text-sm text-miss">
                 {error}
@@ -291,14 +299,17 @@ export default function Home() {
             onAddQuestion={(text) => setS((p) => ({ ...p, qExtra: [...p.qExtra, text] }))}
             onToggleDone={(id) => setItems((items) => items.map((i) => (i.id === id ? { ...i, done: !i.done } : i)))}
             replySlot={
-              <ReplyBox
-                text={s.reply}
-                onText={(reply) => setS((p) => ({ ...p, reply }))}
-                busy={busy}
-                changes={s.base ? diffFields(s.base.items, a.items) : null}
-                onApply={reply}
-                onBack={() => setS((p) => ({ ...p, analysis: p.base, base: null, briefOverride: null }))}
-              />
+              <>
+                <ReplyBox
+                  text={s.reply}
+                  onText={(reply) => setS((p) => ({ ...p, reply }))}
+                  busy={busy}
+                  changes={s.base ? diffFields(s.base.items, a.items) : null}
+                  onApply={reply}
+                  onBack={() => setS((p) => ({ ...p, analysis: p.base, base: null, briefOverride: null }))}
+                />
+                {busy && useAi && <LiveSteps events={steps} />}
+              </>
             }
           />
         </main>

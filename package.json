@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "eval": "node --env-file=.env.local node_modules/vitest/vitest.mjs run lib/ai.eval.test.ts"
+    "eval": "node --env-file=.env.local node_modules/vitest/vitest.mjs run lib/ai.eval.test.ts --silent=false"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.100",

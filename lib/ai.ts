@@ -1,9 +1,9 @@
 // Model wiring for the AI reviewer (lib/agent.ts). Adaption (OpenAI-compatible) when ADAPTION_API_KEY is set,
 // otherwise Vercel AI Gateway.
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { runAgent } from "./agent";
+import { runAgent, type StepEvent } from "./agent";
 
-// GLM 5.3 Flash won our evaluation on Adaption: best accuracy on the held-out set, ~5 s per review, ~$0.0016 each.
+// GLM 5.3 Flash won our evaluation on Adaption: best accuracy on the held-out set, ~5 s per review, ~$0.0006 each.
 const ADAPTION_MODEL = process.env.ADAPTION_MODEL ?? "glm-5.3-flash";
 
 // Shown in the app next to AI results, so users know which model reviewed their text.
@@ -25,5 +25,5 @@ function model() {
 // latency (measured: Qwen 3.5 397B 21 s with reasoning vs 4.5 s without, same items found).
 const providerOptions = { adaption: { reasoningEffort: process.env.ADAPTION_REASONING ?? "none" } };
 
-export const reviewWithAI = (text: string, context?: { questions: string[] }) =>
-  runAgent(text, model(), { questions: context?.questions, providerOptions });
+export const reviewWithAI = (text: string, context?: { questions: string[] }, onStep?: (e: StepEvent) => void) =>
+  runAgent(text, model(), { questions: context?.questions, providerOptions, onStep });

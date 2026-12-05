@@ -1,9 +1,9 @@
 // Framework-free request handling for POST /api/analyze, so it can be tested without Next.js.
-import type { AgentResult } from "./agent";
+import type { AgentResult, StepEvent } from "./agent";
 import { analyze, fromAgent, maskContacts, MAX_CHARS, type Analysis } from "./engine";
 
-export type Review = (text: string, context?: { questions: string[] }) => Promise<AgentResult>;
-type Result = { status: number; body: Analysis | { error: string } };
+export type Review = (text: string, context?: { questions: string[] }, onStep?: (e: StepEvent) => void) => Promise<AgentResult>;
+export type Result = { status: number; body: Analysis | { error: string } };
 
 const FALLBACK = "AI unavailable, so this is a rules-only review: vague words, dates and missing decisions are still checked.";
 const LIMIT = 20;
@@ -19,7 +19,7 @@ function limited(ip: string, now: number) {
   return recent.length > LIMIT;
 }
 
-export async function handleAnalyze(body: unknown, ip: string, review: Review, now = Date.now(), contentType?: string): Promise<Result> {
+export async function handleAnalyze(body: unknown, ip: string, review: Review, now = Date.now(), contentType?: string, onStep?: (e: StepEvent) => void): Promise<Result> {
   // JSON only: a plain-text form post from another site can't spend AI credits.
   if (contentType !== undefined && !contentType.toLowerCase().startsWith("application/json")) return { status: 415, body: { error: "Send JSON." } };
   const b = (body ?? {}) as { text?: unknown; questions?: unknown };
@@ -33,10 +33,40 @@ export async function handleAnalyze(body: unknown, ip: string, review: Review, n
     : [];
   const masked = maskContacts(text);
   try {
-    const result = await review(masked, questions.length ? { questions } : undefined);
+    const result = await review(masked, questions.length ? { questions } : undefined, onStep);
     return { status: 200, body: fromAgent(text, result, { verifyText: masked }) };
   } catch (err) {
     console.error("AI extraction failed:", err instanceof Error ? err.name + ": " + err.message : err);
     return { status: 200, body: analyze(text, { notice: FALLBACK }) };
   }
+}
+
+// Streamed response: one JSON line per agent step while it works, then one done line with the usual status and body.
+// Always ends with a done line, so the browser never waits on a stream that can't finish.
+// If the browser goes away mid-review, sends become no-ops, so the review finishes quietly instead of failing.
+export function ndjson(run: (onStep: (e: StepEvent) => void) => Promise<Result>): ReadableStream<Uint8Array> {
+  const enc = new TextEncoder();
+  let closed = false;
+  return new ReadableStream({
+    async start(c) {
+      const send = (o: object) => {
+        if (closed) return;
+        try {
+          c.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+        } catch {
+          closed = true;
+        }
+      };
+      try {
+        send({ type: "done", ...(await run((e) => send({ type: "step", ...e }))) });
+      } catch (err) {
+        console.error("Streamed review failed:", err);
+        send({ type: "done", status: 500, body: { error: "The review failed." } });
+      }
+      if (!closed) c.close();
+    },
+    cancel() {
+      closed = true;
+    },
+  });
 }
