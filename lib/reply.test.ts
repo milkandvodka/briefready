@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { analyze, fieldStatus } from "./engine";
 import { applyReply } from "./reply";
 
-const base = analyze("Build a modern website quickly.", null);
-const reply = analyze("Budget is ₹30,000. We need 5 pages: Home, About, Services, Gallery, Contact. Live by 20 January.", null);
+const base = analyze("Build a modern website quickly.");
+const reply = analyze("Budget is ₹30,000. We need 5 pages: Home, About, Services, Gallery, Contact. Live by 20 January.");
 
 describe("applyReply (client-reply loop)", () => {
   it("fills To-be-confirmed fields from the reply", () => {
@@ -22,7 +22,7 @@ describe("applyReply (client-reply loop)", () => {
 
   it("keeps quotes pointing into the reply text, across two replies", () => {
     const first = applyReply(base, reply).analysis;
-    const second = applyReply(first, analyze("Hosting: we already own sharma.in domain.", null)).analysis;
+    const second = applyReply(first, analyze("Hosting: we already own sharma.in domain.")).analysis;
     const fromReply = second.items.filter((i) => i.origin === "reply");
     expect(fromReply.length).toBeGreaterThan(3);
     for (const i of fromReply) expect(second.replyText!.slice(i.start, i.end)).toBe(i.quote);
@@ -37,8 +37,8 @@ describe("applyReply (client-reply loop)", () => {
   });
 
   it("keeps confirmed points from the request when the reply touches the same field", () => {
-    const cafe = analyze("Hi bhai, mere café ke liye website chahiye. Simple sa design ho, menu page, online order aur Insta link.", null);
-    const { analysis } = applyReply(cafe, analyze("Customers will order on WhatsApp, no online payment.", null));
+    const cafe = analyze("Hi bhai, mere café ke liye website chahiye. Simple sa design ho, menu page, online order aur Insta link.");
+    const { analysis } = applyReply(cafe, analyze("Customers will order on WhatsApp, no online payment."));
     const quotes = analysis.items.map((i) => i.quote);
     expect(quotes).toContain("Insta link");
     expect(quotes).toContain("menu page");

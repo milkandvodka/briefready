@@ -1,7 +1,8 @@
 // Framework-free request handling for POST /api/analyze, so it can be tested without Next.js.
-import { analyze, maskContacts, MAX_CHARS, type AiPoint, type Analysis } from "./engine";
+import type { AgentResult } from "./agent";
+import { analyze, fromAgent, maskContacts, MAX_CHARS, type Analysis } from "./engine";
 
-export type Extract = (text: string, context?: { questions: string[] }) => Promise<AiPoint[]>;
+export type Review = (text: string, context?: { questions: string[] }) => Promise<AgentResult>;
 type Result = { status: number; body: Analysis | { error: string } };
 
 const FALLBACK = "AI unavailable, so this is a rules-only review: vague words, dates and missing decisions are still checked.";
@@ -18,7 +19,7 @@ function limited(ip: string, now: number) {
   return recent.length > LIMIT;
 }
 
-export async function handleAnalyze(body: unknown, ip: string, extract: Extract, now = Date.now(), contentType?: string): Promise<Result> {
+export async function handleAnalyze(body: unknown, ip: string, review: Review, now = Date.now(), contentType?: string): Promise<Result> {
   // JSON only: a plain-text form post from another site can't spend AI credits.
   if (contentType !== undefined && !contentType.toLowerCase().startsWith("application/json")) return { status: 415, body: { error: "Send JSON." } };
   const b = (body ?? {}) as { text?: unknown; questions?: unknown };
@@ -32,10 +33,10 @@ export async function handleAnalyze(body: unknown, ip: string, extract: Extract,
     : [];
   const masked = maskContacts(text);
   try {
-    const points = await extract(masked, questions.length ? { questions } : undefined);
-    return { status: 200, body: analyze(text, points, { verifyText: masked }) };
+    const result = await review(masked, questions.length ? { questions } : undefined);
+    return { status: 200, body: fromAgent(text, result, { verifyText: masked }) };
   } catch (err) {
     console.error("AI extraction failed:", err instanceof Error ? err.name + ": " + err.message : err);
-    return { status: 200, body: analyze(text, null, { notice: FALLBACK }) };
+    return { status: 200, body: analyze(text, { notice: FALLBACK }) };
   }
 }

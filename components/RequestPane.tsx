@@ -1,5 +1,12 @@
 "use client";
-import { FIELDS, type Item } from "@/lib/engine";
+import { FIELDS, type Item, type TraceStep } from "@/lib/engine";
+
+const STEP: Record<TraceStep["step"], string> = {
+  read: "Read the message against the website checklist",
+  verify: "Checked every quote word-for-word in the message",
+  repair: "Sent unmatched quotes back to the model to fix or drop",
+  critic: "Second, stricter review of every point",
+};
 import { segments } from "@/lib/highlight";
 
 const STATUS_TEXT = { confirmed: "Confirmed", unclear: "Unclear" } as const;
@@ -51,7 +58,7 @@ export function MarkedText({ text, items, origin = "request", selected, onSelect
   );
 }
 
-export function RequestPane(props: Omit<Props, "origin"> & { reply?: { text: string } }) {
+export function RequestPane(props: Omit<Props, "origin"> & { reply?: { text: string }; trace?: TraceStep[]; engine?: string }) {
   const missing = props.items.filter((i) => i.status === "missing");
   return (
     <section aria-labelledby="req-h" className="flex flex-col gap-3 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto">
@@ -74,6 +81,22 @@ export function RequestPane(props: Omit<Props, "origin"> & { reply?: { text: str
             <MarkedText {...props} text={props.reply.text} origin="reply" drawKey={props.drawKey + "r"} />
           </div>
         </>
+      )}
+      {props.trace && props.trace.length > 0 && (
+        <div className="rounded-[3px] border border-rule bg-sheet px-4 py-3 text-sm">
+          <h3 className="mb-1 font-semibold">How this review was made</h3>
+          <p className="mb-2 text-xs text-ink-soft">{props.engine ?? "The AI"} reviewed the message, then checked its own work:</p>
+          <ol className="flex flex-col gap-1">
+            {props.trace.map((t, i) => (
+              <li key={i} className="flex gap-2">
+                <span className="font-semibold text-pen">{i + 1}.</span>
+                <span>
+                  {STEP[t.step]}: <span className="text-ink-soft">{t.detail}{t.ms > 0 ? ` (${(t.ms / 1000).toFixed(1)} s)` : ""}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
       )}
       <p className="text-xs text-ink-soft">
         <span className="hl hl-confirmed">Green</span> is confirmed in the client&apos;s own words,{" "}

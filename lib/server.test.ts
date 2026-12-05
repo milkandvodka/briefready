@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { AgentResult } from "./agent";
 import type { AiPoint, Analysis } from "./engine";
 import { handleAnalyze } from "./server";
 
-const never = async (): Promise<AiPoint[]> => {
+const result = (points: AiPoint[] = []): AgentResult => ({ points, missingQuestions: {}, notWebsite: false, rejected: [], trace: [] });
+const never = async (): Promise<AgentResult> => {
   throw new Error("AI must not be called");
 };
 let n = 0;
@@ -32,16 +34,15 @@ describe("handleAnalyze", () => {
     let seen = "";
     const spy = async (t: string) => {
       seen = t;
-      return [];
+      return result();
     };
     await handleAnalyze({ text: "Website please, mail a@b.com" }, freshIp(), spy);
     expect(seen).toBe("Website please, mail #######");
   });
 
   it("drops AI points whose quote is not in the request", async () => {
-    const fake = async (): Promise<AiPoint[]> => [
-      { field: "budget", statement: "Budget ₹50,000", quote: "budget is 50000 rupees", status: "confirmed", reason: "", question: "" },
-    ];
+    const fake = async () =>
+      result([{ field: "budget", statement: "Budget ₹50,000", quote: "budget is 50000 rupees", status: "confirmed", reason: "", question: "" }]);
     const a = (await handleAnalyze({ text: "Build a modern website quickly." }, freshIp(), fake)).body as Analysis;
     expect(a.mode).toBe("ai");
     expect(a.rejected).toHaveLength(1);
@@ -51,7 +52,7 @@ describe("handleAnalyze", () => {
     let ctx: unknown;
     const spy = async (_t: string, c?: { questions: string[] }) => {
       ctx = c;
-      return [];
+      return result();
     };
     await handleAnalyze({ text: "Yes, 5 pages.", questions: ["Which pages do you need?"] }, freshIp(), spy);
     expect(ctx).toEqual({ questions: ["Which pages do you need?"] });
@@ -59,7 +60,7 @@ describe("handleAnalyze", () => {
 
   it("returns 429 after 20 requests a minute from one IP, then recovers", async () => {
     const ip = freshIp();
-    const quiet = async () => [];
+    const quiet = async () => result();
     const t0 = 1_000_000;
     for (let i = 0; i < 20; i++) expect((await handleAnalyze({ text: "website" }, ip, quiet, t0)).status).toBe(200);
     expect((await handleAnalyze({ text: "website" }, ip, quiet, t0 + 1000)).status).toBe(429);

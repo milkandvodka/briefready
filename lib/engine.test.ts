@@ -1,20 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { analyze, briefMarkdown, buildQuestions, fieldStatus, locateQuote, maskContacts, type AiPoint } from "./engine";
-import { GOLDEN, HOLDOUT, labelOf, report, scoreGolden } from "./golden";
+import type { AgentResult } from "./agent";
+import { analyze, briefMarkdown, buildQuestions, fieldStatus, fromAgent, locateQuote, maskContacts, type AiPoint } from "./engine";
+import { GOLDEN, HOLDOUT, report, scoreGolden } from "./golden";
 
 const C = "confirmed" as const;
 const U = "unclear" as const;
 
 describe("golden set (rules-only mode)", () => {
   it("meets the Round 1 quality targets", () => {
-    const s = scoreGolden(GOLDEN.map((g) => analyze(g.text, null).items));
+    const s = scoreGolden(GOLDEN.map((g) => analyze(g.text).items));
     console.log(report("golden (rules only)", s));
     expect(s.confirmedPrecision).toBeGreaterThanOrEqual(0.9);
     expect(s.missingRecall).toBeGreaterThanOrEqual(0.9);
     expect(s.unclearRecall).toBeGreaterThanOrEqual(0.9);
   });
   it("keeps Confirmed precision >= 0.85 on the held-out set", () => {
-    const s = scoreGolden(HOLDOUT.map((g) => analyze(g.text, null).items), HOLDOUT);
+    const s = scoreGolden(HOLDOUT.map((g) => analyze(g.text).items), HOLDOUT);
     console.log(report("held-out (rules only)", s));
     expect(s.confirmedPrecision).toBeGreaterThanOrEqual(0.85);
   });
@@ -23,12 +24,12 @@ describe("golden set (rules-only mode)", () => {
 describe("robustness", () => {
   it("ignores signature lines and quoted earlier mail", () => {
     const text = GOLDEN[24].text;
-    const a = analyze(text, null);
+    const a = analyze(text);
     const sigStart = text.indexOf("Thanks,");
     expect(a.items.filter((i) => i.start !== undefined && i.start >= sigStart)).toEqual([]);
   });
   it("leaves greetings out of quotes but keeps list items together", () => {
-    const quotes = (t: string) => analyze(t, null).items.filter((i) => i.quote).map((i) => i.quote);
+    const quotes = (t: string) => analyze(t).items.filter((i) => i.quote).map((i) => i.quote);
     expect(quotes(GOLDEN[1].text)).toContain("mere café ke liye website chahiye");
     expect(quotes("Need Home, About, Contact pages.")).toContain("Need Home, About, Contact pages");
   });
@@ -36,19 +37,19 @@ describe("robustness", () => {
     expect(locateQuote("मुझे एक वेबसाइट चाहिए", "वेबसाइट चाहिए")).not.toBeNull();
   });
   it("warns when no deliverable is found", () => {
-    expect(analyze("Need a logo for my startup", null).notice).toContain("websites and web apps");
+    expect(analyze("Need a logo for my startup").notice).toContain("websites and web apps");
   });
   it("treats a decision as settled when the request names the option", () => {
-    expect(fieldStatus(analyze("Payments via Razorpay.", null).items, "features")).toBe(C);
-    expect(fieldStatus(analyze("COD se order kar sake.", null).items, "features")).toBe(C);
-    expect(fieldStatus(analyze("Around 40 products.", null).items, "features")).toBe(C);
-    expect(fieldStatus(analyze("Menu page and online order.", null).items, "features")).toBe(U);
+    expect(fieldStatus(analyze("Payments via Razorpay.").items, "features")).toBe(C);
+    expect(fieldStatus(analyze("COD se order kar sake.").items, "features")).toBe(C);
+    expect(fieldStatus(analyze("Around 40 products.").items, "features")).toBe(C);
+    expect(fieldStatus(analyze("Menu page and online order.").items, "features")).toBe(U);
   });
   it("treats a feature the client rules out as settled", () => {
-    expect(fieldStatus(analyze("Customers will order on WhatsApp, no online payment.", null).items, "features")).toBe(C);
-    expect(fieldStatus(analyze("Payment gateway nahi chahiye.", null).items, "features")).toBe(C);
-    expect(fieldStatus(analyze("We don't need a login.", null).items, "features")).toBe(C);
-    expect(fieldStatus(analyze("We need a login.", null).items, "features")).toBe(U);
+    expect(fieldStatus(analyze("Customers will order on WhatsApp, no online payment.").items, "features")).toBe(C);
+    expect(fieldStatus(analyze("Payment gateway nahi chahiye.").items, "features")).toBe(C);
+    expect(fieldStatus(analyze("We don't need a login.").items, "features")).toBe(C);
+    expect(fieldStatus(analyze("We need a login.").items, "features")).toBe(U);
   });
 });
 
@@ -76,30 +77,36 @@ describe("locateQuote (evidence lock)", () => {
 });
 
 const point = (p: Partial<AiPoint>): AiPoint => ({ field: "deliverable", statement: "", quote: "", status: C, reason: "", question: "", ...p });
+const result = (p: Partial<AgentResult> = {}): AgentResult => ({ points: [], missingQuestions: {}, notWebsite: false, rejected: [], trace: [], ...p });
 
-describe("analyze with AI points", () => {
-  it("drops an AI claim whose quote is not in the request", () => {
-    const a = analyze("Build a modern website quickly.", [point({ field: "budget", statement: "Budget is ₹50,000", quote: "budget of 50000" })]);
-    expect(a.rejected).toEqual([{ statement: "Budget is ₹50,000", quote: "budget of 50000" }]);
+describe("fromAgent (AI review to brief items)", () => {
+  it("keeps verified points with offsets into the original text, even when the AI saw masked text", () => {
+    const text = "Website please, mail a@b.com. Budget ₹20,000.";
+    const a = fromAgent(text, result({ points: [point({ field: "budget", statement: "Budget ₹20,000", quote: "Budget ₹20,000" })] }), { verifyText: maskContacts(text) });
+    const b = a.items.find((i) => i.field === "budget")!;
+    expect([text.slice(b.start, b.end), b.status, a.mode]).toEqual(["Budget ₹20,000", C, "ai"]);
+  });
+  it("still drops a point whose quote isn't in the text", () => {
+    const a = fromAgent("Build a modern website quickly.", result({ points: [point({ field: "budget", statement: "Budget ₹50,000", quote: "budget of 50000" })] }));
+    expect(a.rejected).toEqual([{ statement: "Budget ₹50,000", quote: "budget of 50000" }]);
     expect(a.items.filter((i) => i.field === "budget").map((i) => i.status)).toEqual(["missing"]);
   });
-  it("downgrades an AI-confirmed deadline with no exact date", () => {
-    const a = analyze("Build a modern website quickly.", [point({ field: "deadline", statement: "Deliver fast", quote: "quickly" })]);
-    expect(a.items.find((i) => i.source === "ai")?.status).toBe(U);
+  it("fills Missing from the checklist with the agent's tailored questions", () => {
+    const a = fromAgent("Build a website.", result({ missingQuestions: { features: "Should the café site take orders, or just show the menu?" } }));
+    expect(a.items.find((i) => i.field === "features")).toMatchObject({ status: "missing", question: "Should the café site take orders, or just show the menu?" });
+    expect(buildQuestions(a.items).map((q) => q.text)).toContain("Should the café site take orders, or just show the menu?");
   });
-  it("keeps an AI-confirmed deadline that has an exact date", () => {
-    const a = analyze("Launch on 15 January please.", [point({ field: "deadline", statement: "Launch on 15 January", quote: "Launch on 15 January" })]);
-    expect(a.items.find((i) => i.source === "ai")?.status).toBe(C);
-  });
-  it("keeps a vague word the AI skipped", () => {
-    const a = analyze("Build a modern website quickly.", [point({ field: "deliverable", statement: "A website", quote: "Build a modern website" })]);
-    expect(labelOf(a.items, "deadline")).toBe(U);
+  it("shows the not-a-website notice when the agent says so, and keeps the trace", () => {
+    const trace = [{ step: "read" as const, detail: "1 points", ms: 5 }];
+    const a = fromAgent("Need a logo", result({ notWebsite: true, trace }));
+    expect(a.notice).toContain("websites and web apps");
+    expect(a.trace).toEqual(trace);
   });
 });
 
 describe("buildQuestions", () => {
   it("asks at most 7 questions, most scope-changing first", () => {
-    const qs = buildQuestions(analyze("Build a modern website quickly.", null).items);
+    const qs = buildQuestions(analyze("Build a modern website quickly.").items);
     expect(qs.map((q) => q.key)).toEqual(["features", "pages", "deadline", "goal", "content", "budget", "design"]);
   });
 });
@@ -112,14 +119,14 @@ describe("maskContacts", () => {
 
 describe("briefMarkdown", () => {
   it("marks unstated decisions as To be confirmed and quotes the original request", () => {
-    const a = analyze("Build a modern website quickly.", null);
+    const a = analyze("Build a modern website quickly.");
     const md = briefMarkdown(a, a.items, []);
     expect(md).toContain("- **Budget:** To be confirmed\n");
     expect(md).toContain("- **Deadline:** To be confirmed (client said: “Build a modern website quickly”)");
     expect(md).toContain("> Build a modern website quickly.");
   });
   it("lists each deliverable once, flagged if any of its points is unclear", () => {
-    const a = analyze(GOLDEN[2].text, null);
+    const a = analyze(GOLDEN[2].text);
     const lines = briefMarkdown(a, a.items, []).split("\n").filter((l) => l.startsWith("- [ ] "));
     expect(lines.filter((l) => l.includes("patients can book appointments online"))).toEqual([
       "- [ ] We need a website where patients can book appointments online *(scope to confirm)*",
@@ -127,7 +134,7 @@ describe("briefMarkdown", () => {
     expect(new Set(lines).size).toBe(lines.length);
   });
   it("shows points the user confirmed by hand as theirs, not the client's", () => {
-    const a = analyze("Build a modern website quickly.", null);
+    const a = analyze("Build a modern website quickly.");
     const items = a.items.map((i) =>
       i.field === "deadline" ? { ...i, status: "confirmed" as const, statement: "Live by 20 Jan", edited: true, note: "" } : i,
     );

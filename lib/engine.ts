@@ -36,6 +36,8 @@ export type AiPoint = {
   question: string;
 };
 
+export type TraceStep = { step: "read" | "verify" | "repair" | "critic"; detail: string; ms: number };
+
 export type Analysis = {
   text: string;
   items: Item[];
@@ -44,6 +46,7 @@ export type Analysis = {
   notice?: string;
   createdAt: string;
   replyText?: string; // the client's replies so far; items with origin "reply" quote from it
+  trace?: TraceStep[]; // the AI review loop, step by step
   engine?: string; // which AI reviewed it, e.g. "Adaption (qwen3.5-397b)"
 };
 
@@ -215,10 +218,10 @@ function hasExactDate(s: string): boolean {
 }
 
 // Status decided by code, not by the model: the same guards run on rule items and AI items.
-function judge(field: FieldKey, quote: string, context: string, aiStatus?: Item["status"], aiReason?: string) {
+function judge(field: FieldKey, quote: string, context: string) {
   const hits = lexHits(quote, context).filter((h) => applies(h.kind, field));
   const why = hits.map((h) => `“${h.term}”: ${h.why}`);
-  let unclear = aiStatus === "unclear";
+  let unclear = false;
   if (field === "deadline") {
     if (!hasExactDate(quote)) {
       unclear = true;
@@ -234,7 +237,7 @@ function judge(field: FieldKey, quote: string, context: string, aiStatus?: Item[
   }
   const status: Item["status"] = unclear ? "unclear" : "confirmed";
   const reason = unclear
-    ? [aiStatus === "unclear" ? aiReason : "", ...why].filter(Boolean).join(" ") || "Stated, but not specific enough to act on."
+    ? why.join(" ") || "Stated, but not specific enough to act on."
     : "Stated in the request.";
   return { status, reason, ask: hits.find((h) => h.ask)?.ask, term: unclear ? hits[0]?.term : undefined };
 }
@@ -382,41 +385,42 @@ export function locateQuote(text: string, quote: string): Span | null {
 }
 
 // ---------- pipeline ----------
-const CHECKED_FIELDS = new Set<FieldKey>(["platform", "integrations", "hosting", "maintenance", "acceptance"]);
-const overlaps = (a: Item, b: Item) => a.start! < b.end! && b.start! < a.end!;
 
-export function analyze(text: string, ai: AiPoint[] | null, opts: { verifyText?: string; notice?: string } = {}): Analysis {
-  const rules = rulesPoints(text);
-  const rejected: Analysis["rejected"] = [];
+// Rules-only review (AI off or unavailable): keyword rules, checklist, guards. No network.
+export function analyze(text: string, opts: { notice?: string } = {}): Analysis {
+  const items = rulesPoints(text);
+  items.push(...missingItems(items));
+  items.forEach((it, i) => (it.id = `i${i}`));
+  const notice = [opts.notice, notWebsite(text, items) ? NO_DELIVERABLE : ""].filter(Boolean).join(" ") || undefined;
+  return { text, items, rejected: [], mode: "rules", notice, createdAt: new Date().toISOString() };
+}
+
+// AI review (see lib/agent.ts) to brief items. The agent already verified its quotes; this re-checks
+// them against the text the user sees (the AI saw contact details masked) and fills Missing from the checklist.
+export function fromAgent(
+  text: string,
+  r: { points: AiPoint[]; missingQuestions: Partial<Record<FieldKey, string>>; notWebsite: boolean; rejected: { statement: string; quote: string }[]; trace: TraceStep[] },
+  opts: { verifyText?: string; notice?: string } = {},
+): Analysis {
+  const rejected = r.rejected.map(({ statement, quote }) => ({ statement, quote }));
   const items: Item[] = [];
-
-  const verifyIn = requestBody(opts.verifyText ?? text); // quotes from signatures or earlier mail don't count
-  for (const p of ai ?? []) {
-    const span = FIELD_KEYS.includes(p.field) ? locateQuote(verifyIn, p.quote) : null;
+  for (const p of r.points) {
+    const span = locateQuote(opts.verifyText ?? text, p.quote);
     if (!span) {
       rejected.push({ statement: p.statement, quote: p.quote }); // no quote, no claim
       continue;
     }
-    const quote = text.slice(span.start, span.end);
-    // For fields with precise vocabulary, a Confirmed claim must quote words about that field.
-    const grounded = !CHECKED_FIELDS.has(p.field) || fieldsFor(quote).has(p.field);
-    const j = grounded
-      ? judge(p.field, quote, text, p.status, p.reason)
-      : judge(p.field, quote, text, "unclear", "The quoted words don't clearly state this. Check with the client.");
     items.push({
-      id: "", field: p.field, statement: p.statement, status: j.status, quote, ...span,
-      reason: j.reason, question: (j.status === "unclear" && (p.question || j.ask)) || undefined, term: j.term, source: "ai",
+      id: "", field: p.field, statement: p.statement, status: p.status, quote: text.slice(span.start, span.end), ...span,
+      reason: p.reason || (p.status === "confirmed" ? "Stated in the request." : "Needs the client's answer."),
+      question: p.status === "unclear" ? p.question || undefined : undefined, source: "ai",
     });
   }
-  // Rule findings the model skipped are kept, so a vague word or a date is never silently lost.
-  // An Unclear rule finding is only replaced by an AI point that is Unclear too.
-  for (const r of rules) {
-    if (!items.some((i) => i.field === r.field && overlaps(i, r) && (r.status !== "unclear" || i.status === "unclear"))) items.push(r);
-  }
-  items.push(...missingItems(items));
+  items.push(...missingItems(items).map((m) => ({ ...m, question: r.missingQuestions[m.field] ?? m.question })));
   items.forEach((it, i) => (it.id = `i${i}`));
-  const notice = [opts.notice, notWebsite(text, items) ? NO_DELIVERABLE : ""].filter(Boolean).join(" ") || undefined;
-  return { text, items, rejected, mode: ai ? "ai" : "rules", notice, createdAt: new Date().toISOString() };
+  const notWeb = r.notWebsite || fieldStatus(items, "deliverable") === "missing";
+  const notice = [opts.notice, notWeb ? NO_DELIVERABLE : ""].filter(Boolean).join(" ") || undefined;
+  return { text, items, rejected, mode: "ai", notice, createdAt: new Date().toISOString(), trace: r.trace };
 }
 
 // Missing is computed from the checklist, never generated: every required field with no point.

@@ -65,7 +65,7 @@ export default function Home() {
     if (!text.trim()) return setError("Paste the text first."), null;
     if (text.length > MAX_CHARS) return setError(`That's ${text.length} characters. Trim it to ${MAX_CHARS} or fewer.`), null;
     setError("");
-    if (!useAi) return analyze(text, null);
+    if (!useAi) return analyze(text);
     try {
       const r = await fetch("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, questions }) });
       const body = await r.json();
@@ -73,7 +73,7 @@ export default function Home() {
       if (!r.ok) throw new Error(body.error);
       return body;
     } catch {
-      return analyze(text, null, { notice: "Couldn't reach the AI service, so this review was done by the rules in your browser." });
+      return analyze(text, { notice: "Couldn't reach the AI service, so this review was done by the rules in your browser." });
     }
   }
 
@@ -255,6 +255,8 @@ export default function Home() {
             onSelect={setSelected}
             drawKey={a.createdAt}
             reply={a.replyText ? { text: a.replyText } : undefined}
+            trace={a.trace}
+            engine={a.engine}
           />
           <ReviewPane
             items={a.items}
