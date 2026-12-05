@@ -133,7 +133,7 @@ describe("briefMarkdown", () => {
     const a = analyze(GOLDEN[2].text);
     const lines = briefMarkdown(a, a.items, []).split("\n").filter((l) => l.startsWith("- [ ] "));
     expect(lines.filter((l) => l.includes("patients can book appointments online"))).toEqual([
-      "- [ ] We need a website where patients can book appointments online *(scope to confirm)*",
+      "- [ ] We need a website where patients can book appointments online *(to be confirmed)*",
     ]);
     expect(new Set(lines).size).toBe(lines.length);
   });

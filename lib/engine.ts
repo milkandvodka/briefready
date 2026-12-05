@@ -530,7 +530,7 @@ export function briefMarkdown(a: Analysis, items: Item[], questions: string[]) {
   const list = checklist(items);
   if (list.length) {
     L.push("", "## Deliverables checklist");
-    for (const i of list) L.push(`- [${i.done ? "x" : " "}] ${i.statement}${i.status === "unclear" ? " *(scope to confirm)*" : ""}`);
+    for (const i of list) L.push(`- [${i.done ? "x" : " "}] ${i.statement}${i.status === "unclear" ? " *(to be confirmed)*" : ""}`);
   }
   if (questions.length) {
     L.push("", "## Questions for the client");

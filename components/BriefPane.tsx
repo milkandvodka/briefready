@@ -173,7 +173,7 @@ function BriefPreview({ items, onToggleDone }: { items: Item[]; onToggleDone: (i
                   <input type="checkbox" checked={!!i.done} onChange={() => onToggleDone(i.id)} className="mt-1 accent-pen" />
                   <span>
                     {i.statement}
-                    {i.status === "unclear" && <span className="text-miss"> (scope to confirm)</span>}
+                    {i.status === "unclear" && <span className="text-miss"> (to be confirmed)</span>}
                   </span>
                 </label>
               </li>

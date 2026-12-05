@@ -124,12 +124,13 @@ function ItemRow({ it, bar, active, onSelect, onPatch, onDelete }: { it: Item; b
           ×
         </button>
       </div>
-      <input
+      <textarea
+        rows={1}
         value={it.statement}
         onChange={(e) => onPatch(it.id, { statement: e.target.value })}
         placeholder={it.status === "missing" ? "Type the answer once the client tells you" : "Describe the point"}
         aria-label={`${FIELDS[it.field].label} point text`}
-        className="mt-1 w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-[0.95rem] hover:border-rule focus:border-pen"
+        className="mt-1 w-full resize-none rounded border border-transparent bg-transparent px-1 py-0.5 text-[0.95rem] field-sizing-content hover:border-rule focus:border-pen"
       />
       {it.quote && it.quote.toLowerCase() !== it.statement.trim().toLowerCase() && (
         <p className="px-1 font-serif text-sm italic text-ink-soft">“{it.quote}”</p>
