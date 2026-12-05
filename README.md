@@ -9,8 +9,8 @@ Paste a client's project request and see what they actually agreed, what's vague
 ## How it works
 
 1. **Paste** one request (WhatsApp, email, marketplace; English, Hinglish or a mix).
-2. **An AI agent reviews it** (Adaption AI), in four steps:
-   1. **Read:** return every point against the website checklist, with the client's exact words, as Confirmed or Unclear, plus the decisions never mentioned.
+2. **An AI agent reviews it** (Adaption AI), in four steps you can watch as they happen:
+   1. **Read:** go through the 13-field website checklist one field at a time, returning every point with the client's exact words, as Confirmed or Unclear. Fields the client never mentioned stay empty.
    2. **Verify:** code checks every quote is word-for-word in the message.
    3. **Repair:** unmatched quotes go back to the model to fix or drop.
    4. **Second review:** a stricter pass with the same rubric demotes or drops anything the quote doesn't prove.
@@ -18,7 +18,7 @@ Paste a client's project request and see what they actually agreed, what's vague
 4. **Copy** the brief (Markdown or text, or download `.md`) and the ranked questions as a ready-to-send message.
 5. **Client replied?** Paste the reply: the points it settles become Confirmed, quoted from the reply, with a v1 → v2 change list.
 
-The app shows the agent's own trace for every review.
+Each step appears in the app as it finishes (streamed from the server), and the trace stays with the result.
 
 ## Architecture
 
@@ -26,7 +26,7 @@ The app shows the agent's own trace for every review.
 Browser (Next.js) ── AI off / unavailable ──► basic mode (keyword rules) in the browser
       │ AI on
 POST /api/analyze: validate (≤6,000 chars, JSON only) → 20/min/IP → mask emails & phones
-      ▼
+      ▼                                         each step streamed to the browser as it finishes (NDJSON)
 lib/agent.ts   read ─► verify (code) ─► repair (if needed) ─► second review   [Adaption, Zod schemas]
       ▼
 lib/engine.ts  guarantees: a point survives only if its quote exists in the message;
@@ -40,6 +40,7 @@ lib/engine.ts  guarantees: a point survives only if its quote exists in the mess
   - Missing comes from the checklist
 
   Fuzzy quote matching never adds or drops a negation or a number.
+- **One answer per checklist field.** The reading step used to return a free list of points, and it sometimes stopped early: one run returned a single point in 0.8 s and lost "Payments via Razorpay", Shopify and 40 products. The schema now requires an entry for each of the 13 fields, in order, so the model has to consider every one. A reply that leaves a field out fails validation and the review falls back to basic mode; it is never quietly reported as Missing.
 - **The model was chosen by measurement.** We compared three Adaption models on our labelled requests; GLM 5.3 Flash won.
   - Reasoning is off and temperature is 0. Reasoning only added latency: Qwen 3.5 397B took 21 s with it and 4.5 s without, finding the same items.
 - **Never stuck.** Adaption down, slow or rate-limited means basic mode, with a notice.
@@ -48,16 +49,24 @@ lib/engine.ts  guarantees: a point survives only if its quote exists in the mess
 
 ## Quality evidence
 
-Requests were hand-labelled per checklist field. The golden set has 30 requests (8 Hinglish, plus emails, a voice note, Devanagari and a prompt injection). The held-out set has 12 requests, labelled before anything ran on them.
+Requests were hand-labelled per checklist field. The golden set has 30 requests (8 Hinglish, plus emails, a voice note, Devanagari and a prompt injection). The held-out set has 12 requests, labelled before anything ran on them; rubric examples are never taken from it.
+
+AI results vary between runs, so each AI row is the **mean of 3 full runs**, with the range for accuracy.
 
 | | Accuracy | Confirmed precision | Missing recall | Unclear recall | Hinglish |
 |---|---|---|---|---|---|
-| AI (GLM 5.3 Flash), held-out | 0.912 | **0.972** | 0.988 | 0.615 | 0.958 |
-| AI (GLM 5.3 Flash), golden | 0.900 | 0.908 | 0.971 | 0.743 | 0.967 |
+| **AI, held-out** | **0.942** (0.927–0.949) | 0.922 | 0.968 | 0.718 | 0.917 |
+| **AI, golden** | **0.948** (0.935–0.956) | **0.931** | 0.969 | **0.895** | **0.974** |
+| AI before the field-by-field reading, held-out | 0.929 (0.912–0.942) | 0.942 | 0.972 | 0.718 | 0.958 |
+| AI before the field-by-field reading, golden | 0.897 (0.882–0.909) | 0.906 | 0.968 | 0.705 | 0.927 |
 | Rules, held-out (first, blind look) | 0.912 | 0.919 | 0.988 | 0.692 | 0.958 |
 | Rules, golden (tuned on it, in-sample) | 0.994 | 0.980 | 0.990 | 1.000 | 1.000 |
 
-**Model comparison on the held-out set:**
+- **What the field-by-field reading changed:** points the client stated but the old agent reported as Missing fell from 4–9 per run to 2–3 on the held-out set, and from 14–27 to 1–4 on the golden set. Median time per review is about 6 s, p90 about 8 s.
+- **The problem statement's own example**, "Build a modern website quickly.", comes out right in 5 runs out of 5: website Confirmed; "modern" (design) and "quickly" (deadline) Unclear; the other 10 decisions Missing.
+- **Honest caveat:** while fixing the reading step we read the held-out misses to find failure patterns (they matched the golden ones), so it is no longer a perfectly blind set. Round 3 adds a fresh one.
+
+**Model comparison on the held-out set** (one run each, with the earlier free-list reading step):
 
 | Adaption model | Accuracy | Confirmed precision | Time per review | Cost per review |
 |---|---|---|---|---|
@@ -66,12 +75,12 @@ Requests were hand-labelled per checklist field. The golden set has 30 requests 
 | DeepSeek V4 Flash | 0.876 | 0.818 | 6.6 s | ~$0.0002 |
 
 **Other checks:**
-- **Tests:** 68 unit tests, including the agent loop against a simulated model; guards mutation-checked.
+- **Tests:** 78 unit tests, including the agent loop and its live progress against a simulated model, and the streamed response; guards mutation-checked.
 - **Browser tests:** end-to-end runs on the production URL.
 - **Accessibility:** axe-core finds 0 WCAG A/AA violations.
 - **Lighthouse:** Performance 92, Accessibility 100, Best Practices 100, SEO 100.
 - **CI:** runs on every push.
-- **Cost:** a full 42-request evaluation costs about $0.03.
+- **Cost:** about $0.0007 per review; a full 42-request evaluation costs about $0.03.
 
 ## Stack and services
 
@@ -91,6 +100,7 @@ npm install && npm test && npm run dev
 
 - The checklist is for websites and web apps; other requests get a notice.
 - Adaption rate-limits per account, so heavy concurrent use falls back to basic mode.
+- Long, detailed briefs are slower: a 4,000-character email takes about 20 s (the steps on screen show progress).
 - AI results vary slightly between runs. The quote check and the Missing rule do not.
 
 ## Disclosure and contribution
