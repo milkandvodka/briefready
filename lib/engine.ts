@@ -42,6 +42,7 @@ export type Analysis = {
   notice?: string;
   createdAt: string;
   replyText?: string; // the client's replies so far; items with origin "reply" quote from it
+  engine?: string; // which AI reviewed it, e.g. "Adaption (qwen3.5-397b)"
 };
 
 export const MAX_CHARS = 6000;

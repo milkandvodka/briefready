@@ -6,6 +6,11 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 import { FIELD_KEYS, FIELDS, type AiPoint } from "./engine";
 
+const ADAPTION_MODEL = process.env.ADAPTION_MODEL ?? "qwen3.5-397b";
+
+// Shown in the app next to AI results, so users know which model reviewed their text.
+export const aiEngine = () => (process.env.ADAPTION_API_KEY ? `Adaption (${ADAPTION_MODEL})` : "Vercel AI Gateway");
+
 function model() {
   const apiKey = process.env.ADAPTION_API_KEY;
   if (!apiKey) return process.env.AI_GATEWAY_MODEL ?? "anthropic/claude-haiku-5.5";
@@ -15,7 +20,7 @@ function model() {
     apiKey,
     supportsStructuredOutputs: true,
   });
-  return adaption(process.env.ADAPTION_MODEL ?? "qwen3.5-397b");
+  return adaption(ADAPTION_MODEL);
 }
 
 const schema = z.object({
@@ -57,6 +62,7 @@ export async function extractWithAI(text: string, context?: { questions: string[
     output: Output.object({ schema }),
     timeout: 15_000,
     maxRetries: 1,
+    maxOutputTokens: 3000, // bounds the cost of one review
   });
   return output.points;
 }

@@ -117,7 +117,7 @@ export default function Home() {
           {a && (
             <div className="ml-auto flex flex-wrap items-center gap-3 text-sm">
               <span className={`rounded-full px-2.5 py-0.5 font-medium ${a.mode === "ai" ? "bg-pen/10 text-pen" : "bg-paper text-ink-soft ring-1 ring-rule"}`}>
-                {a.mode === "ai" ? "AI + rules" : "Rules only"}
+                {a.mode === "ai" ? `AI by ${a.engine ?? "AI"} + rules` : "Rules only"}
               </span>
               <span className="text-ink-soft">Draft, check before sending</span>
               <button onClick={() => setS(EMPTY)} className="rounded-md border border-pen px-3 py-1 font-medium text-pen hover:bg-pen hover:text-white">
