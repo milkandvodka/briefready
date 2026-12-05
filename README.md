@@ -77,7 +77,7 @@ AI results vary between runs, so each AI row is the **mean of 3 full runs**, wit
 | DeepSeek V4 Flash | 0.876 | 0.818 | 6.6 s | ~$0.0002 |
 
 **Other checks:**
-- **Tests:** 78 unit tests, including the agent loop and its live progress against a simulated model, and the streamed response; guards mutation-checked.
+- **Tests:** 82 unit tests, including the agent loop and its live progress against a simulated model, and the streamed response; guards mutation-checked.
 - **Browser tests:** end-to-end runs on the production URL.
 - **Accessibility:** axe-core finds 0 WCAG A/AA violations.
 - **Lighthouse:** Performance 92, Accessibility 100, Best Practices 100, SEO 100.
