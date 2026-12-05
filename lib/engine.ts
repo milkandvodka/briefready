@@ -251,7 +251,8 @@ function relevant(s: string) {
   return FIELD_KEYS.some((k) => FIELDS[k].re.test(s)) || lexHits(s).some((h) => h.kind in TRIGGERS) || hasExactDate(s);
 }
 
-const SIGN_OFF = /^[ \t]*(thanks|thank you|regards|warm regards|best regards|best|cheers|sent from)\b[^\n]{0,25}$/im;
+const GREETING = /^(hi|hello|hey|hii+|dear|namaste|namaskar|good (morning|afternoon|evening))\b/i;
+const SIGN_OFF =/^[ \t]*(thanks|thank you|regards|warm regards|best regards|best|cheers|sent from)\b[^\n]{0,25}$/im;
 
 // Email signatures and quoted earlier mail ("> ...") are blanked with spaces, so offsets stay valid.
 function requestBody(text: string) {
@@ -272,7 +273,7 @@ export function splitClauses(text: string): Span[] {
         merged.push({ start: carry ?? f.start, end: f.end });
         carry = null;
       } else if (merged.length) merged[merged.length - 1].end = f.end;
-      else carry ??= f.start;
+      else if (!GREETING.test(body.slice(f.start, f.end))) carry ??= f.start;
     }
     clauses.push(...merged);
   }
@@ -434,12 +435,21 @@ export function briefRows(items: Item[]) {
   }).filter((r) => FIELDS[r.field].required || r.confirmed.length || r.unclear.length);
 }
 
+// One line per deliverable: the same clause can back several fields; it is unclear if any of them is.
 export function checklist(items: Item[]) {
-  return items.filter((i) => DELIVERABLE_FIELDS.includes(i.field) && i.status !== "missing" && i.statement.trim());
+  const byText = new Map<string, Item>();
+  for (const i of items) {
+    if (!DELIVERABLE_FIELDS.includes(i.field) || i.status === "missing" || !i.statement.trim()) continue;
+    const key = i.statement.trim().toLowerCase();
+    const seen = byText.get(key);
+    if (!seen || (seen.status === "confirmed" && i.status === "unclear")) byText.set(key, seen ? { ...seen, status: "unclear" } : i);
+  }
+  return [...byText.values()];
 }
 
+// A defined `note` means the user confirmed this point themselves (the UI asks how).
 function evidence(i: Item) {
-  if (i.source === "you" || (i.edited && i.note)) return i.note ? ` (confirmed by you: ${i.note})` : " (added by you)";
+  if (i.note !== undefined) return i.note ? ` (confirmed by you: ${i.note})` : i.source === "you" ? " (added by you)" : " (confirmed by you)";
   return i.quote && i.quote !== i.statement ? ` (client: “${i.quote}”)` : "";
 }
 

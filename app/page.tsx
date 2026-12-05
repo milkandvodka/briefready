@@ -1,69 +1,255 @@
-import Image from "next/image";
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { BriefPane } from "@/components/BriefPane";
+import { RequestPane } from "@/components/RequestPane";
+import { ReviewPane } from "@/components/ReviewPane";
+import { analyze, briefMarkdown, buildQuestions, MAX_CHARS, type Analysis, type FieldKey, type Item } from "@/lib/engine";
+import { loadSaved, SAVE_KEY, type Saved } from "@/lib/storage";
+
+const SAMPLES = [
+  { label: "“Build a modern website quickly”", text: "Build a modern website quickly." },
+  {
+    label: "Hinglish café request",
+    text: "Hi bhai, mere café ke liye website chahiye. Simple sa design ho, menu page, online order aur Insta link. Logo humare paas hai. Diwali se pehle live karna hai, budget thoda kam hai.",
+  },
+  {
+    label: "Clinic email",
+    text: "Hi, we're a small physiotherapy clinic in Pune. We need a website where patients can book appointments online and see our services and prices. We have photos of the clinic but no text yet. Something clean and professional. Budget is around ₹25,000. Ideally live by 15 January. Our receptionist should be able to update the timings herself.",
+  },
+];
+
+const EMPTY: Omit<Saved, "v" | "input" | "useAi"> = { analysis: null, base: null, reply: "", qEdits: {}, qHidden: [], qExtra: [], briefOverride: null };
 
 export default function Home() {
+  const [input, setInput] = useState("");
+  const [useAi, setUseAi] = useState(true);
+  const [s, setS] = useState(EMPTY);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    // Restore the draft after hydration: localStorage doesn't exist during the server prerender.
+    const saved = loadSaved(localStorage.getItem(SAVE_KEY));
+    if (saved) {
+      const { input: i, useAi: u, ...rest } = saved;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time sync from an external store
+      setInput(i);
+      setUseAi(u);
+      setS(rest);
+    }
+    setLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (loaded) localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, input, useAi, ...s } satisfies Saved));
+  }, [loaded, input, useAi, s]);
+  useEffect(() => {
+    document.querySelector(".hl-selected")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (selected) document.getElementById(`item-${selected}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [selected]);
+
+  const a = s.analysis;
+  const auto = useMemo(() => (a ? buildQuestions(a.items) : []), [a]);
+  const questions = [
+    ...auto.filter((q) => !s.qHidden.includes(q.key)).map((q) => ({ key: q.key, text: s.qEdits[q.key] ?? q.text })),
+    ...s.qExtra.map((text, i) => ({ key: `x${i}`, text })),
+  ];
+  const markdown = a ? (s.briefOverride ?? briefMarkdown(a, a.items, questions.map((q) => q.text))) : "";
+
+  async function review(text: string) {
+    if (!text.trim()) return setError("Paste a project request first.");
+    if (text.length > MAX_CHARS) return setError(`That's ${text.length} characters. Trim it to ${MAX_CHARS} or fewer.`);
+    setBusy(true);
+    setError("");
+    let result: Analysis;
+    try {
+      if (!useAi) result = analyze(text, null);
+      else {
+        const r = await fetch("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
+        const body = await r.json();
+        if (r.status === 400 || r.status === 413) {
+          setBusy(false);
+          return setError(body.error);
+        }
+        if (!r.ok) throw new Error(body.error);
+        result = body;
+      }
+    } catch {
+      result = analyze(text, null, { notice: "Couldn't reach the AI service, so this review was done by the rules in your browser." });
+    }
+    setS({ ...EMPTY, analysis: result });
+    setSelected(null);
+    setBusy(false);
+  }
+
+  const setItems = (fn: (items: Item[]) => Item[]) => setS((p) => (p.analysis ? { ...p, analysis: { ...p.analysis, items: fn(p.analysis.items) } } : p));
+  const patch = (id: string, change: Partial<Item>) =>
+    setItems((items) =>
+      items.map((i) => {
+        if (i.id !== id) return i;
+        const byHand = change.status === "confirmed" && i.status !== "confirmed";
+        return { ...i, ...change, edited: true, ...(byHand && i.note === undefined ? { note: "" } : {}) };
+      }),
+    );
+  const add = (field: FieldKey, statement: string) =>
+    setItems((items) => [...items, { id: `u${Date.now()}`, field, statement, status: "confirmed", reason: "Added by you.", source: "you", edited: true, note: "" }]);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="flex min-h-full flex-col">
+      <header className="border-b border-rule bg-sheet">
+        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+          <button onClick={() => setS(EMPTY)} className="text-xl font-bold tracking-tight text-ink">
+            Brief<span className="text-pen">Ready</span>
+          </button>
+          <span className="hidden text-sm text-ink-soft sm:inline">Turn a vague client request into a clear brief.</span>
+          {a && (
+            <div className="ml-auto flex flex-wrap items-center gap-3 text-sm">
+              <span className={`rounded-full px-2.5 py-0.5 font-medium ${a.mode === "ai" ? "bg-pen/10 text-pen" : "bg-paper text-ink-soft ring-1 ring-rule"}`}>
+                {a.mode === "ai" ? "AI + rules" : "Rules only"}
+              </span>
+              <span className="text-ink-soft">Draft, check before sending</span>
+              <button onClick={() => setS(EMPTY)} className="rounded-md border border-pen px-3 py-1 font-medium text-pen hover:bg-pen hover:text-white">
+                New request
+              </button>
+            </div>
+          )}
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+      </header>
+
+      {a?.notice && (
+        <p role="status" className="mx-auto mt-4 w-full max-w-[1400px] px-5 text-sm">
+          <span className="block rounded-md bg-un-hl/50 px-3 py-2 text-un">{a.notice}</span>
+        </p>
+      )}
+
+      {!a ? (
+        <main className="mx-auto grid w-full max-w-[1100px] gap-8 px-5 py-10 lg:grid-cols-[1.5fr_1fr]">
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              review(input);
+            }}
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+            <h1 className="text-3xl font-semibold tracking-tight">Paste the client&apos;s message</h1>
+            <p className="text-ink-soft">
+              From WhatsApp, email or a marketplace. English, Hinglish or a mix. BriefReady shows what the client actually agreed, what&apos;s vague and what&apos;s missing, then drafts the brief and the questions to send back.
+            </p>
+            <textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="e.g. Need a website for my bakery, something modern, ASAP"
+              aria-label="Client's message"
+              className="min-h-72 w-full rounded-[3px] border border-rule bg-sheet px-5 py-4 font-serif text-[1.02rem] leading-[1.8] shadow-[0_1px_0_var(--color-rule)]"
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+            <div className="flex flex-wrap items-center gap-3">
+              <button disabled={busy} className="rounded-md bg-pen px-5 py-2.5 font-semibold text-white hover:bg-pen-dark disabled:opacity-60">
+                {busy ? "Reviewing…" : "Review request"}
+              </button>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} className="accent-pen" />
+                Use AI
+              </label>
+              <span className={`ml-auto text-xs ${input.length > MAX_CHARS ? "text-miss" : "text-ink-soft"}`}>
+                {input.length} / {MAX_CHARS}
+              </span>
+            </div>
+            {error && (
+              <p role="alert" className="text-sm text-miss">
+                {error}
+              </p>
+            )}
+            <p className="text-xs text-ink-soft">
+              {useAi
+                ? "With AI on, the message goes to an AI model through Vercel AI Gateway, with emails and phone numbers masked first. Nothing is stored on our server. Your draft stays in this browser."
+                : "With AI off, the review runs entirely in your browser. Nothing is sent anywhere."}
+            </p>
+          </form>
+
+          <aside className="flex flex-col gap-6 lg:pt-14">
+            <div>
+              <h2 className="mb-2 font-semibold">Try a sample</h2>
+              <ul className="flex flex-col gap-1.5">
+                {SAMPLES.map((x) => (
+                  <li key={x.label}>
+                    <button
+                      onClick={() => {
+                        setInput(x.text);
+                        review(x.text);
+                      }}
+                      className="text-left text-pen underline decoration-pen/30 underline-offset-4 hover:decoration-pen"
+                    >
+                      {x.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="text-sm">
+              <h2 className="mb-2 font-semibold text-base">What you get</h2>
+              <p className="mb-2">
+                <span className="hl hl-confirmed">Confirmed</span> points the client stated clearly, each with their exact words.
+              </p>
+              <p className="mb-2">
+                <span className="hl hl-unclear">Unclear</span> wording like “modern”, “ASAP” or “budget thoda kam hai”.
+              </p>
+              <p className="mb-2">
+                <span className="font-semibold text-miss">Missing</span> decisions every website needs that the message never covers.
+              </p>
+              <p className="text-ink-soft">Then an editable brief, a deliverables checklist and a short list of questions to copy and send.</p>
+            </div>
+            <p className="text-xs text-ink-soft">
+              Rule of the tool: no quote, no claim. If the client&apos;s words aren&apos;t in the message, it isn&apos;t listed as agreed.
+            </p>
+          </aside>
+        </main>
+      ) : (
+        <main className="mx-auto grid w-full max-w-[1400px] gap-8 px-5 py-6 lg:grid-cols-[1fr_1.1fr_1fr]">
+          <RequestPane text={a.text} items={a.items} selected={selected} onSelect={setSelected} drawKey={a.createdAt} />
+          <ReviewPane
+            items={a.items}
+            rejected={a.rejected}
+            selected={selected}
+            onSelect={setSelected}
+            onPatch={patch}
+            onDelete={(id) => setItems((items) => items.filter((i) => i.id !== id))}
+            onAdd={add}
+          />
+          <BriefPane
+            items={a.items}
+            markdown={markdown}
+            overridden={s.briefOverride !== null}
+            onOverride={(md) => setS((p) => ({ ...p, briefOverride: md }))}
+            questions={questions}
+            onEditQuestion={(key, text) =>
+              key.startsWith("x")
+                ? setS((p) => ({ ...p, qExtra: p.qExtra.map((t, i) => (`x${i}` === key ? text : t)) }))
+                : setS((p) => ({ ...p, qEdits: { ...p.qEdits, [key]: text } }))
+            }
+            onRemoveQuestion={(key) =>
+              key.startsWith("x")
+                ? setS((p) => ({ ...p, qExtra: p.qExtra.filter((_, i) => `x${i}` !== key) }))
+                : setS((p) => ({ ...p, qHidden: [...p.qHidden, key] }))
+            }
+            onAddQuestion={(text) => setS((p) => ({ ...p, qExtra: [...p.qExtra, text] }))}
+          />
+        </main>
+      )}
+
+      <footer className="mt-auto border-t border-rule px-5 py-4 text-center text-xs text-ink-soft">
+        BriefReady prepares a draft. You review it and decide what to send.{" "}
+        <button
+          className="underline"
+          onClick={() => {
+            localStorage.removeItem(SAVE_KEY);
+            setInput("");
+            setS(EMPTY);
+          }}
+        >
+          Clear saved draft
+        </button>
+      </footer>
     </div>
   );
 }

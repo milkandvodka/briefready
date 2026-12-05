@@ -27,6 +27,11 @@ describe("robustness", () => {
     const sigStart = text.indexOf("Thanks,");
     expect(a.items.filter((i) => i.start !== undefined && i.start >= sigStart)).toEqual([]);
   });
+  it("leaves greetings out of quotes but keeps list items together", () => {
+    const quotes = (t: string) => analyze(t, null).items.filter((i) => i.quote).map((i) => i.quote);
+    expect(quotes(GOLDEN[1].text)).toContain("mere café ke liye website chahiye");
+    expect(quotes("Need Home, About, Contact pages.")).toContain("Need Home, About, Contact pages");
+  });
   it("locates a Devanagari quote", () => {
     expect(locateQuote("मुझे एक वेबसाइट चाहिए", "वेबसाइट चाहिए")).not.toBeNull();
   });
@@ -106,5 +111,20 @@ describe("briefMarkdown", () => {
     expect(md).toContain("- **Budget:** To be confirmed\n");
     expect(md).toContain("- **Deadline:** To be confirmed (client said: “Build a modern website quickly”)");
     expect(md).toContain("> Build a modern website quickly.");
+  });
+  it("lists each deliverable once, flagged if any of its points is unclear", () => {
+    const a = analyze(GOLDEN[2].text, null);
+    const lines = briefMarkdown(a, a.items, []).split("\n").filter((l) => l.startsWith("- [ ] "));
+    expect(lines.filter((l) => l.includes("patients can book appointments online"))).toEqual([
+      "- [ ] We need a website where patients can book appointments online *(scope to confirm)*",
+    ]);
+    expect(new Set(lines).size).toBe(lines.length);
+  });
+  it("shows points the user confirmed by hand as theirs, not the client's", () => {
+    const a = analyze("Build a modern website quickly.", null);
+    const items = a.items.map((i) =>
+      i.field === "deadline" ? { ...i, status: "confirmed" as const, statement: "Live by 20 Jan", edited: true, note: "" } : i,
+    );
+    expect(briefMarkdown(a, items, [])).toContain("- **Deadline:** Live by 20 Jan (confirmed by you)");
   });
 });
