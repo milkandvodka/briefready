@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "eval": "vitest run lib/ai.eval.test.ts"
+    "eval": "node --env-file=.env.local node_modules/vitest/vitest.mjs run lib/ai.eval.test.ts"
   },
   "dependencies": {
     "ai": "^7.1.1",

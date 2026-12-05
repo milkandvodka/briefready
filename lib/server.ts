@@ -1,0 +1,38 @@
+// Framework-free request handling for POST /api/analyze, so it can be tested without Next.js.
+import { analyze, maskContacts, MAX_CHARS, type AiPoint, type Analysis } from "./engine";
+
+export type Extract = (text: string, context?: { questions: string[] }) => Promise<AiPoint[]>;
+type Result = { status: number; body: Analysis | { error: string } };
+
+const FALLBACK = "AI unavailable, so this is a rules-only review: vague words, dates and missing decisions are still checked.";
+const LIMIT = 20;
+const WINDOW_MS = 60_000;
+// ponytail: per-instance memory; move to Vercel Firewall rate limiting if abused.
+const hits = new Map<string, number[]>();
+
+function limited(ip: string, now: number) {
+  const recent = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
+  recent.push(now);
+  hits.set(ip, recent);
+  return recent.length > LIMIT;
+}
+
+export async function handleAnalyze(body: unknown, ip: string, extract: Extract, now = Date.now()): Promise<Result> {
+  const b = (body ?? {}) as { text?: unknown; questions?: unknown };
+  if (typeof b.text !== "string" || !b.text.trim()) return { status: 400, body: { error: "Paste a project request first." } };
+  if (b.text.length > MAX_CHARS) return { status: 413, body: { error: `Requests are limited to ${MAX_CHARS} characters.` } };
+  if (limited(ip, now)) return { status: 429, body: { error: "Too many requests. Wait a minute and try again." } };
+
+  const text = b.text;
+  const questions = Array.isArray(b.questions)
+    ? b.questions.filter((q): q is string => typeof q === "string").slice(0, 10).map((q) => q.slice(0, 300))
+    : [];
+  const masked = maskContacts(text);
+  try {
+    const points = await extract(masked, questions.length ? { questions } : undefined);
+    return { status: 200, body: analyze(text, points, { verifyText: masked }) };
+  } catch (err) {
+    console.error("AI extraction failed:", err instanceof Error ? err.name + ": " + err.message : err);
+    return { status: 200, body: analyze(text, null, { notice: FALLBACK }) };
+  }
+}
