@@ -1,9 +1,11 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { BriefPane } from "@/components/BriefPane";
+import { ReplyBox } from "@/components/ReplyBox";
 import { RequestPane } from "@/components/RequestPane";
 import { ReviewPane } from "@/components/ReviewPane";
 import { analyze, briefMarkdown, buildQuestions, MAX_CHARS, type Analysis, type FieldKey, type Item } from "@/lib/engine";
+import { applyReply, diffFields } from "@/lib/reply";
 import { loadSaved, SAVE_KEY, type Saved } from "@/lib/storage";
 
 const SAMPLES = [
@@ -57,29 +59,37 @@ export default function Home() {
   ];
   const markdown = a ? (s.briefOverride ?? briefMarkdown(a, a.items, questions.map((q) => q.text))) : "";
 
-  async function review(text: string) {
-    if (!text.trim()) return setError("Paste a project request first.");
-    if (text.length > MAX_CHARS) return setError(`That's ${text.length} characters. Trim it to ${MAX_CHARS} or fewer.`);
-    setBusy(true);
+  // Server (AI + rules) when AI is on; the same rules in the browser when it's off or unreachable.
+  async function analyseText(text: string, questions?: string[]): Promise<Analysis | null> {
+    if (!text.trim()) return setError("Paste the text first."), null;
+    if (text.length > MAX_CHARS) return setError(`That's ${text.length} characters. Trim it to ${MAX_CHARS} or fewer.`), null;
     setError("");
-    let result: Analysis;
+    if (!useAi) return analyze(text, null);
     try {
-      if (!useAi) result = analyze(text, null);
-      else {
-        const r = await fetch("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
-        const body = await r.json();
-        if (r.status === 400 || r.status === 413) {
-          setBusy(false);
-          return setError(body.error);
-        }
-        if (!r.ok) throw new Error(body.error);
-        result = body;
-      }
+      const r = await fetch("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, questions }) });
+      const body = await r.json();
+      if (r.status === 400 || r.status === 413) return setError(body.error), null;
+      if (!r.ok) throw new Error(body.error);
+      return body;
     } catch {
-      result = analyze(text, null, { notice: "Couldn't reach the AI service, so this review was done by the rules in your browser." });
+      return analyze(text, null, { notice: "Couldn't reach the AI service, so this review was done by the rules in your browser." });
     }
-    setS({ ...EMPTY, analysis: result });
-    setSelected(null);
+  }
+
+  async function review(text: string) {
+    setBusy(true);
+    const result = await analyseText(text);
+    if (result) {
+      setS({ ...EMPTY, analysis: result });
+      setSelected(null);
+    }
+    setBusy(false);
+  }
+
+  async function reply(text: string) {
+    setBusy(true);
+    const r = await analyseText(text, questions.map((q) => q.text));
+    if (r) setS((p) => (p.analysis ? { ...p, base: p.base ?? p.analysis, analysis: applyReply(p.analysis, r).analysis, briefOverride: null } : p));
     setBusy(false);
   }
 
@@ -120,6 +130,12 @@ export default function Home() {
       {a?.notice && (
         <p role="status" className="mx-auto mt-4 w-full max-w-[1400px] px-5 text-sm">
           <span className="block rounded-md bg-un-hl/50 px-3 py-2 text-un">{a.notice}</span>
+        </p>
+      )}
+
+      {a && error && (
+        <p role="alert" className="mx-auto mt-4 w-full max-w-[1400px] px-5 text-sm text-miss">
+          {error}
         </p>
       )}
 
@@ -206,7 +222,14 @@ export default function Home() {
         </main>
       ) : (
         <main className="mx-auto grid w-full max-w-[1400px] gap-8 px-5 py-6 lg:grid-cols-[1fr_1.1fr_1fr]">
-          <RequestPane text={a.text} items={a.items} selected={selected} onSelect={setSelected} drawKey={a.createdAt} />
+          <RequestPane
+            text={a.text}
+            items={a.items}
+            selected={selected}
+            onSelect={setSelected}
+            drawKey={a.createdAt}
+            reply={a.replyText ? { text: a.replyText } : undefined}
+          />
           <ReviewPane
             items={a.items}
             rejected={a.rejected}
@@ -233,6 +256,14 @@ export default function Home() {
                 : setS((p) => ({ ...p, qHidden: [...p.qHidden, key] }))
             }
             onAddQuestion={(text) => setS((p) => ({ ...p, qExtra: [...p.qExtra, text] }))}
+            replySlot={
+              <ReplyBox
+                busy={busy}
+                changes={s.base ? diffFields(s.base.items, a.items) : null}
+                onApply={reply}
+                onBack={() => setS((p) => ({ ...p, analysis: p.base, base: null, briefOverride: null }))}
+              />
+            }
           />
         </main>
       )}

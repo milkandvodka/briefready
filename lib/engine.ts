@@ -41,6 +41,7 @@ export type Analysis = {
   mode: "ai" | "rules";
   notice?: string;
   createdAt: string;
+  replyText?: string; // the client's replies so far; items with origin "reply" quote from it
 };
 
 export const MAX_CHARS = 6000;
@@ -183,10 +184,16 @@ export function lexHits(s: string, context?: string): Hit[] {
   const hits: Hit[] = [];
   for (const l of LEXICON) {
     const m = s.match(l.re);
-    if (m && !(context && l.settledBy?.test(context))) hits.push({ term: m[0], kind: l.kind, why: l.why, ask: l.ask });
+    if (!m) continue;
+    const ruledOut = l.kind === "decision" && (NEG_BEFORE.test(s.slice(0, m.index)) || NEG_AFTER.test(s.slice(m.index! + m[0].length)));
+    if (!(context && (l.settledBy?.test(context) || ruledOut))) hits.push({ term: m[0], kind: l.kind, why: l.why, ask: l.ask });
   }
   return hits;
 }
+
+// "no online payment", "don't need a login", "payment gateway nahi chahiye": the client has decided.
+const NEG_BEFORE = /\b(no|not|without|don'?t (need|want)|do not (need|want)|never)\s+(\w+\s+){0,2}$/i;
+const NEG_AFTER = /^\s*(\w+\s+)?(nahi|nahin|not (needed|required))\b/i;
 
 const AMOUNT = /((₹|\brs\.?|\binr\b|\$|\busd\b)\s*\d|\b\d[\d,.]*\s*(k|rs|inr|rupees?|usd|dollars?|lakhs?|lacs?|thousand|hazaa?r)\b)/i;
 const URL_REF = /\b[\w-]+\.(com|in|org|net|io|co)\b/i;
@@ -366,15 +373,17 @@ export function analyze(text: string, ai: AiPoint[] | null, opts: { verifyText?:
   for (const r of rules) {
     if (!items.some((i) => i.field === r.field && overlaps(i, r))) items.push(r);
   }
-  // Missing is computed from the checklist, never generated.
-  for (const k of FIELD_KEYS) {
-    if (FIELDS[k].required && !items.some((i) => i.field === k)) {
-      items.push({ id: "", field: k, statement: "", status: "missing", reason: "Not mentioned in the request.", question: FIELDS[k].ask, source: "checklist" });
-    }
-  }
+  items.push(...missingItems(items));
   items.forEach((it, i) => (it.id = `i${i}`));
   const notice = [opts.notice, fieldStatus(items, "deliverable") === "missing" ? NO_DELIVERABLE : ""].filter(Boolean).join(" ") || undefined;
   return { text, items, rejected, mode: ai ? "ai" : "rules", notice, createdAt: new Date().toISOString() };
+}
+
+// Missing is computed from the checklist, never generated: every required field with no point.
+export function missingItems(items: Item[]): Item[] {
+  return FIELD_KEYS.filter((k) => FIELDS[k].required && !items.some((i) => i.field === k)).map((k) => ({
+    id: `m-${k}`, field: k, statement: "", status: "missing", reason: "Not mentioned in the request.", question: FIELDS[k].ask, source: "checklist",
+  }));
 }
 
 const NO_DELIVERABLE = "BriefReady's checklist is tuned for websites and web apps. Check the Missing list before sending.";

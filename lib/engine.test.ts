@@ -44,6 +44,12 @@ describe("robustness", () => {
     expect(fieldStatus(analyze("Around 40 products.", null).items, "features")).toBe(C);
     expect(fieldStatus(analyze("Menu page and online order.", null).items, "features")).toBe(U);
   });
+  it("treats a feature the client rules out as settled", () => {
+    expect(fieldStatus(analyze("Customers will order on WhatsApp, no online payment.", null).items, "features")).toBe(C);
+    expect(fieldStatus(analyze("Payment gateway nahi chahiye.", null).items, "features")).toBe(C);
+    expect(fieldStatus(analyze("We don't need a login.", null).items, "features")).toBe(C);
+    expect(fieldStatus(analyze("We need a login.", null).items, "features")).toBe(U);
+  });
 });
 
 describe("locateQuote (evidence lock)", () => {
