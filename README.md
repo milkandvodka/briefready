@@ -80,7 +80,7 @@ AI results vary between runs, so each AI row is the **mean of 3 full runs**, wit
 - **Tests:** 82 unit tests, including the agent loop and its live progress against a simulated model, and the streamed response; guards mutation-checked.
 - **Browser tests:** end-to-end runs on the production URL.
 - **Accessibility:** axe-core finds 0 WCAG A/AA violations.
-- **Lighthouse:** Performance 92, Accessibility 100, Best Practices 100, SEO 100.
+- **Lighthouse (production):** Performance 88–92 across runs, Accessibility 100, Best Practices 100, SEO 100.
 - **CI:** runs on every push.
 - **Cost:** about $0.0007 per review; a full 42-request evaluation costs about $0.03.
 
