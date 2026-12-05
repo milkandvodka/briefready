@@ -412,7 +412,7 @@ export function fromAgent(
     }
     items.push({
       id: "", field: p.field, statement: p.statement, status: p.status, quote: text.slice(span.start, span.end), ...span,
-      reason: p.reason || (p.status === "confirmed" ? "Stated in the request." : "Needs the client's answer."),
+      reason: p.status === "confirmed" ? "Stated in the request." : p.reason.trim().length > 3 ? p.reason : "Needs the client's answer.",
       question: p.status === "unclear" ? p.question || undefined : undefined, source: "ai",
     });
   }

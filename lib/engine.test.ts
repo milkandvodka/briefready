@@ -86,6 +86,10 @@ describe("fromAgent (AI review to brief items)", () => {
     const b = a.items.find((i) => i.field === "budget")!;
     expect([text.slice(b.start, b.end), b.status, a.mode]).toEqual(["Budget ₹20,000", C, "ai"]);
   });
+  it("gives confirmed points a plain reason, whatever the model wrote", () => {
+    const a = fromAgent("Need a menu page.", result({ points: [point({ field: "pages", statement: "Menu page", quote: "menu page", reason: "," })] }));
+    expect(a.items.find((i) => i.field === "pages")?.reason).toBe("Stated in the request.");
+  });
   it("still drops a point whose quote isn't in the text", () => {
     const a = fromAgent("Build a modern website quickly.", result({ points: [point({ field: "budget", statement: "Budget ₹50,000", quote: "budget of 50000" })] }));
     expect(a.rejected).toEqual([{ statement: "Budget ₹50,000", quote: "budget of 50000" }]);
