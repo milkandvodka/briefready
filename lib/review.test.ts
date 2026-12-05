@@ -125,3 +125,39 @@ describe("review #18 (re-graded): the API only accepts JSON posts", () => {
     expect(r.status).toBe(415);
   });
 });
+
+describe("polish: deferred minors", () => {
+  it("#19 reads Devanagari digits as an amount", () => {
+    expect(fieldStatus(analyze("वेबसाइट चाहिए, बजट ₹२०,००० है", null).items, "budget")).toBe(C);
+  });
+  it("#13 drops the not-a-website notice once a reply names the website", () => {
+    const base = analyze("Need it soon, budget 20k", null);
+    expect(base.notice).toContain("websites and web apps");
+    const { analysis } = applyReply(base, analyze("It's a website for our gym.", null));
+    expect(analysis.notice ?? "").not.toContain("websites and web apps");
+  });
+  it("#21 exports ticked deliverables as done", async () => {
+    const { briefMarkdown } = await import("./engine");
+    const a = analyze("Need a website with a menu page.", null);
+    const items = a.items.map((i) => (i.field === "pages" ? { ...i, done: true } : i));
+    expect(briefMarkdown(a, items, [])).toMatch(/- \[x\] .*menu page/i);
+  });
+});
+
+describe("judge audit", () => {
+  const T = "I want a website for my startup. Make it look like Stripe. We need it before our investor demo on 12 January. Budget is flexible.";
+  it("'Budget is flexible' is about budget, not the deadline", () => {
+    const a = analyze(T, null);
+    expect(fieldStatus(a.items, "deadline")).toBe(C);
+    expect(fieldStatus(a.items, "budget")).toBe(U);
+  });
+  it("'look like Stripe' is a design reference, not an integration", () => {
+    expect(fieldStatus(analyze(T, null).items, "integrations")).toBe("missing");
+    expect(fieldStatus(analyze("Payments via Stripe.", null).items, "integrations")).toBe(C);
+  });
+  it("questions quote the vague words, not a whole long sentence", async () => {
+    const { buildQuestions } = await import("./engine");
+    const qs = buildQuestions(analyze("Need a simple landing page for a webinar on 18 Dec with a registration form and a countdown timer.", null).items);
+    expect(qs.find((q) => q.key === "design")?.text).toMatch(/^You mentioned “simple”\./);
+  });
+});

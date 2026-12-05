@@ -1,5 +1,5 @@
 // Client-reply loop: merge the client's answers into the brief and show what changed (v1 → v2).
-import { FIELD_KEYS, fieldStatus, missingItems, type Analysis, type FieldKey, type Item, type Status } from "./engine";
+import { FIELD_KEYS, fieldStatus, missingItems, NO_DELIVERABLE, notWebsite, type Analysis, type FieldKey, type Item, type Status } from "./engine";
 
 const REPLY_FALLBACK = "The client's reply was reviewed by the rules only, because the AI service was unavailable.";
 
@@ -44,7 +44,13 @@ export function applyReply(current: Analysis, reply: Analysis): { analysis: Anal
     ...current,
     items,
     rejected: [...current.rejected, ...reply.rejected],
-    notice: reply.mode === "rules" && current.mode === "ai" ? REPLY_FALLBACK : current.notice,
+    notice:
+      [
+        current.notice?.replace(NO_DELIVERABLE, "").trim(),
+        reply.mode === "rules" && current.mode === "ai" ? REPLY_FALLBACK : "",
+        notWebsite(`${current.text}
+${reply.text}`, items) ? NO_DELIVERABLE : "",
+      ].filter(Boolean).join(" ") || undefined,
     replyText: current.replyText ? `${current.replyText}\n\n${reply.text}` : reply.text,
   };
   return { analysis, changes: diffFields(current.items, items) };

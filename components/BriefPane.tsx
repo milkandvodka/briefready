@@ -14,6 +14,7 @@ type Props = {
   onEditQuestion: (key: string, text: string) => void;
   onRemoveQuestion: (key: string) => void;
   onAddQuestion: (text: string) => void;
+  onToggleDone: (id: string) => void;
   replySlot?: ReactNode;
 };
 
@@ -33,7 +34,7 @@ export function BriefPane(p: Props) {
     const url = URL.createObjectURL(new Blob([p.markdown], { type: "text/markdown" }));
     const a = Object.assign(document.createElement("a"), { href: url, download: "brief.md" });
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000); // revoking at once can cancel the download in some browsers
     setStatus("Downloaded brief.md.");
   }
   const message = clientMessage(p.questions.map((q) => q.text));
@@ -81,7 +82,7 @@ export function BriefPane(p: Props) {
               </div>
             </>
           ) : (
-            <BriefPreview items={p.items} />
+            <BriefPreview items={p.items} onToggleDone={p.onToggleDone} />
           )}
           <div className="flex flex-wrap gap-2">
             <Btn primary onClick={() => copy(p.markdown, "the brief as Markdown")}>Copy brief</Btn>
@@ -126,7 +127,7 @@ export function BriefPane(p: Props) {
         </div>
       )}
 
-      <p aria-live="polite" className="min-h-5 text-sm text-ok">
+      <p aria-live="polite" className={`min-h-5 text-sm ${fallback ? "text-miss" : "text-ok"}`}>
         {status}
       </p>
       {fallback && <textarea readOnly value={fallback} aria-label="Text to copy" className="h-40 w-full rounded border border-rule p-2 text-xs" onFocus={(e) => e.target.select()} />}
@@ -134,7 +135,7 @@ export function BriefPane(p: Props) {
   );
 }
 
-function BriefPreview({ items }: { items: Item[] }) {
+function BriefPreview({ items, onToggleDone }: { items: Item[]; onToggleDone: (id: string) => void }) {
   const rows = briefRows(items);
   const list = checklist(items);
   return (
@@ -169,7 +170,7 @@ function BriefPreview({ items }: { items: Item[] }) {
             {list.map((i) => (
               <li key={i.id}>
                 <label className="flex items-start gap-2">
-                  <input type="checkbox" className="mt-1 accent-pen" />
+                  <input type="checkbox" checked={!!i.done} onChange={() => onToggleDone(i.id)} className="mt-1 accent-pen" />
                   <span>
                     {i.statement}
                     {i.status === "unclear" && <span className="text-miss"> (scope to confirm)</span>}

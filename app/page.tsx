@@ -30,6 +30,7 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [last, setLast] = useState<typeof EMPTY | null>(null); // the review "New request" replaced, for one-click return
 
   useEffect(() => {
     // Restore the draft after hydration: localStorage doesn't exist during the server prerender.
@@ -94,6 +95,11 @@ export default function Home() {
     setBusy(false);
   }
 
+  function newRequest() {
+    if (s.analysis) setLast(s);
+    setS(EMPTY);
+  }
+
   const setItems = (fn: (items: Item[]) => Item[]) => setS((p) => (p.analysis ? { ...p, analysis: { ...p.analysis, items: fn(p.analysis.items) } } : p));
   const patch = (id: string, change: Partial<Item>) =>
     setItems((items) =>
@@ -110,7 +116,7 @@ export default function Home() {
     <div className="flex min-h-full flex-col">
       <header className="border-b border-rule bg-sheet">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
-          <button onClick={() => setS(EMPTY)} className="text-xl font-bold tracking-tight text-ink">
+          <button onClick={newRequest} className="text-xl font-bold tracking-tight text-ink">
             Brief<span className="text-pen">Ready</span>
           </button>
           <span className="hidden text-sm text-ink-soft sm:inline">Turn a vague client request into a clear brief.</span>
@@ -120,7 +126,7 @@ export default function Home() {
                 {a.mode === "ai" ? `AI by ${a.engine ?? "AI"} + rules` : "Rules only"}
               </span>
               <span className="text-ink-soft">Draft, check before sending</span>
-              <button onClick={() => setS(EMPTY)} className="rounded-md border border-pen px-3 py-1 font-medium text-pen hover:bg-pen hover:text-white">
+              <button onClick={newRequest} className="rounded-md border border-pen px-3 py-1 font-medium text-pen hover:bg-pen hover:text-white">
                 New request
               </button>
             </div>
@@ -153,6 +159,23 @@ export default function Home() {
             <p className="text-ink-soft">
               From WhatsApp, email or a marketplace. English, Hinglish or a mix. BriefReady shows what the client actually agreed, what&apos;s vague and what&apos;s missing, then drafts the brief and the questions to send back.
             </p>
+            <ol className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-ink-soft">
+              <li><b className="text-ink">1.</b> Paste the message</li>
+              <li><b className="text-ink">2.</b> Review what&apos;s confirmed, unclear and missing</li>
+              <li><b className="text-ink">3.</b> Copy the brief and the questions</li>
+            </ol>
+            {last?.analysis && (
+              <button
+                type="button"
+                onClick={() => {
+                  setS(last);
+                  setLast(null);
+                }}
+                className="self-start text-sm text-pen underline underline-offset-4"
+              >
+                Back to your last review
+              </button>
+            )}
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -191,6 +214,7 @@ export default function Home() {
                 {SAMPLES.map((x) => (
                   <li key={x.label}>
                     <button
+                      disabled={busy}
                       onClick={() => {
                         setInput(x.text);
                         review(x.text);
@@ -257,6 +281,7 @@ export default function Home() {
                 : setS((p) => ({ ...p, qHidden: [...p.qHidden, key] }))
             }
             onAddQuestion={(text) => setS((p) => ({ ...p, qExtra: [...p.qExtra, text] }))}
+            onToggleDone={(id) => setItems((items) => items.map((i) => (i.id === id ? { ...i, done: !i.done } : i)))}
             replySlot={
               <ReplyBox
                 text={s.reply}

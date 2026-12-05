@@ -22,7 +22,9 @@ export type Item = {
   source: "ai" | "rules" | "checklist" | "you";
   edited?: boolean;
   note?: string;
+  term?: string; // the vague word or open decision that made it Unclear
   origin?: "request" | "reply";
+  done?: boolean; // ticked in the deliverables checklist
 };
 
 export type AiPoint = {
@@ -89,12 +91,12 @@ export const FIELDS: Record<FieldKey, Field> = {
   integrations: {
     label: "Integrations", weight: 5, required: false,
     ask: "Which outside services must the site connect to (payments, WhatsApp, Instagram, maps)?",
-    re: /\b(instagram|insta|facebook|fb|whatsapp|youtube|linkedin|twitter|google maps?|maps?|razorpay|stripe|paytm|phonepe|upi|paypal|swiggy|zomato|crm|mailchimp|analytics|api|integrat\w*|social media|sms)\b/i,
+    re: /(?<!\b(like|as|similar to) )\b(instagram|insta|facebook|fb|whatsapp|youtube|linkedin|twitter|google maps?|maps?|razorpay|stripe|paytm|phonepe|upi|paypal|swiggy|zomato|crm|mailchimp|analytics|api|integrat\w*|social media|sms)\b/i,
   },
   deadline: {
     label: "Deadline", weight: 8, required: true,
     ask: "What exact date must the site be live, and is that date fixed?",
-    re: /\b(deadline|due|launch|go(ing)?[- ]live|be live|live (karna|karni|hona|ho|by|before|on)|ready (by|before|in)|deliver(ed|y)? (by|in|within)|within|timeline|flexible|no rush|done by|need(ed)? (it )?by|by (mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|next (week|month)|end of (the )?(week|month)|[a-z]+ se pehle|[a-z]+ tak|asap|urgent(ly)?|quickly|soon|jaldi|jldi|immediately)\b|जल्दी/i,
+    re: /\b(deadline|due|launch|go(ing)?[- ]live|be live|live (karna|karni|hona|ho|by|before|on)|ready (by|before|in)|deliver(ed|y)? (by|in|within)|within|timeline|no rush|done by|need(ed)? (it )?by|by (mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|next (week|month)|end of (the )?(week|month)|[a-z]+ se pehle|[a-z]+ tak|asap|urgent(ly)?|quickly|soon|jaldi|jldi|immediately)\b|जल्दी/i,
   },
   budget: {
     label: "Budget", weight: 7, required: true,
@@ -127,9 +129,9 @@ export const LEXICON: Lex[] = [
   { kind: "quality", why: "Subjective word: client and builder may picture different things.",
     re: /\b(modern|simple|clean|nice|good[- ]looking|beautiful|attractive|premium|professional|sleek|stylish|elegant|minimal(istic)?|fancy|cool|unique|creative|catchy|eye[- ]catching|user[- ]friendly|easy to use|intuitive|trendy|classy|aesthetic|smooth|amazing|awesome|world[- ]class|high[- ]quality|top[- ]notch|outdated|old[- ]fashioned|revamp(ed)?|fresh|better|ach+h?a sa|acch?a sa|badhiya|mast|sundar|simple sa|basic sa|decent)\b|अच्छा|सुंदर|आकर्षक|मॉडर्न|सिंपल/i },
   { kind: "time", why: "No exact date given.",
-    re: /\b(quickly|quick|asap|urgent(ly)?|soon|jaldi|jldi|immediately|right away|as soon as possible|at the earliest|[a-z]+ se pehle|before [a-z]+|end of (the )?(week|month)|next (week|month)|flexible|no rush)\b|जल्दी/i },
+    re: /\b(quickly|quick|asap|urgent(ly)?|soon|jaldi|jldi|immediately|right away|as soon as possible|at the earliest|[a-z]+ se pehle|before [a-z]+|end of (the )?(week|month)|next (week|month)|(timeline|deadline|dates?|time) (is )?flexible|flexible (timeline|deadline|dates?)|no rush)\b|जल्दी/i },
   { kind: "money", why: "No amount given.",
-    re: /\b(cheap|low budget|affordable|reasonable|budget[- ]friendly|kam budget|budget (is |hai |thoda |bahut |a bit )*(low|less|tight|limited|kam)|less budget|tight budget|sasta|minimum cost|not too expensive|best price|negotiable)\b|सस्ता/i },
+    re: /\b(cheap|low budget|affordable|reasonable|budget[- ]friendly|kam budget|budget (is |hai |thoda |bahut |a bit )*(low|less|tight|limited|kam)|less budget|tight budget|sasta|minimum cost|not too expensive|best price|negotiable|budget (is )?flexible|flexible budget)\b|सस्ता/i },
   { kind: "scope", why: "Open-ended: the exact scope is not stated.",
     re: /\b(etc|and so on|and more|some|a few|few|many|several|multiple|various|stuff|things|everything|all features|all the features|kuch|sab kuch|wagera|waghera|vagaira|whatever|as needed|if possible|maybe|probably|might|kind of|sort of|like other (sites|websites)|similar features|basic features|standard features|no (text|content|photos?|images?|logo) yet|not ready|baad me(in)?|tbd|not sure|pata nahi)\b/i },
   { kind: "what", why: "It isn't clear what exactly should be built.",
@@ -202,7 +204,11 @@ const URL_REF = /\b[\w-]+\.(com|in|org|net|io|co)\b/i;
 const DURATION = /\b(in|within)\s+(a|an|one|two|three|four|\d+)\s+(days?|weeks?|months?)\b|\b\d+\s*(days?|weeks?|months?|din|hafte|hafton|mahine)\b/i;
 const DEADLINE_WORD = /\b(deadline|due|launch|live|ready|deliver)/i;
 
+// "₹२०,०००" → "₹20,000", so amounts and dates in Devanagari digits are recognised.
+const asciiDigits = (s: string) => s.replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966));
+
 function hasExactDate(s: string): boolean {
+  s = asciiDigits(s);
   if (DURATION.test(s)) return true;
   return chrono.parse(s, new Date(), { forwardDate: true })
     .some((r) => r.start.isCertain("day") && r.start.isCertain("month") && !/^(next|this|coming) (week|month|year)$/i.test(r.text));
@@ -219,7 +225,7 @@ function judge(field: FieldKey, quote: string, context: string, aiStatus?: Item[
       if (!hits.some((h) => h.kind === "time")) why.push("No exact date given.");
     } else why.length = 0;
   } else if (field === "budget") {
-    if (!AMOUNT.test(quote)) {
+    if (!AMOUNT.test(asciiDigits(quote))) {
       unclear = true;
       if (!hits.some((h) => h.kind === "money")) why.push("No amount given.");
     } else why.length = 0;
@@ -230,7 +236,7 @@ function judge(field: FieldKey, quote: string, context: string, aiStatus?: Item[
   const reason = unclear
     ? [aiStatus === "unclear" ? aiReason : "", ...why].filter(Boolean).join(" ") || "Stated, but not specific enough to act on."
     : "Stated in the request.";
-  return { status, reason, ask: hits.find((h) => h.ask)?.ask };
+  return { status, reason, ask: hits.find((h) => h.ask)?.ask, term: unclear ? hits[0]?.term : undefined };
 }
 
 // ---------- clause splitting (with character offsets) ----------
@@ -322,7 +328,7 @@ export function rulesPoints(text: string): Item[] {
       const j = judge(field, quote, text);
       items.push({
         id: "", field, statement: cap(quote), status: j.status, quote, start: c.start, end: c.end,
-        reason: j.reason, question: j.ask, source: "rules",
+        reason: j.reason, question: j.ask, term: j.term, source: "rules",
       });
     }
   }
@@ -399,7 +405,7 @@ export function analyze(text: string, ai: AiPoint[] | null, opts: { verifyText?:
       : judge(p.field, quote, text, "unclear", "The quoted words don't clearly state this. Check with the client.");
     items.push({
       id: "", field: p.field, statement: p.statement, status: j.status, quote, ...span,
-      reason: j.reason, question: (j.status === "unclear" && (p.question || j.ask)) || undefined, source: "ai",
+      reason: j.reason, question: (j.status === "unclear" && (p.question || j.ask)) || undefined, term: j.term, source: "ai",
     });
   }
   // Rule findings the model skipped are kept, so a vague word or a date is never silently lost.
@@ -409,8 +415,7 @@ export function analyze(text: string, ai: AiPoint[] | null, opts: { verifyText?:
   }
   items.push(...missingItems(items));
   items.forEach((it, i) => (it.id = `i${i}`));
-  const notWeb = fieldStatus(items, "deliverable") === "missing" || (NON_WEB.test(text) && !WEB.test(text));
-  const notice = [opts.notice, notWeb ? NO_DELIVERABLE : ""].filter(Boolean).join(" ") || undefined;
+  const notice = [opts.notice, notWebsite(text, items) ? NO_DELIVERABLE : ""].filter(Boolean).join(" ") || undefined;
   return { text, items, rejected, mode: ai ? "ai" : "rules", notice, createdAt: new Date().toISOString() };
 }
 
@@ -423,7 +428,9 @@ export function missingItems(items: Item[]): Item[] {
 
 const WEB = /\b(web ?sites?|web ?app|webapp|landing page|online (store|shop)|e-?commerce|portal|site)\b|वेबसाइट/i;
 const NON_WEB = /\b(logo|poster|brochure|visiting cards?|business cards?|reels?|video editing|banner|instagram posts?|flyer|packaging|t-?shirts?)\b/i;
-const NO_DELIVERABLE = "BriefReady's checklist is tuned for websites and web apps. Check the Missing list before sending.";
+export const notWebsite = (text: string, items: Item[]) =>
+  fieldStatus(items, "deliverable") === "missing" || (NON_WEB.test(text) && !WEB.test(text));
+export const NO_DELIVERABLE = "BriefReady's checklist is tuned for websites and web apps. Check the Missing list before sending.";
 
 export function fieldStatus(items: Item[], field: FieldKey): Status {
   const its = items.filter((i) => i.field === field);
@@ -451,7 +458,7 @@ export function buildQuestions(items: Item[], max = 7): Question[] {
       text: it.question && it.source === "ai"
         ? it.question
         : it.status === "unclear" && it.quote
-          ? `You mentioned “${short(it.quote)}”. ${it.question ?? FIELDS[it.field].ask}`
+          ? `You mentioned “${it.quote.length <= 40 || !it.term ? short(it.quote) : it.term}”. ${it.question ?? FIELDS[it.field].ask}`
           : it.question ?? FIELDS[it.field].ask,
     }));
 }
@@ -488,7 +495,8 @@ export function checklist(items: Item[]) {
     if (!DELIVERABLE_FIELDS.includes(i.field) || i.status === "missing" || !i.statement.trim()) continue;
     const key = i.statement.trim().toLowerCase();
     const seen = byText.get(key);
-    if (!seen || (seen.status === "confirmed" && i.status === "unclear")) byText.set(key, seen ? { ...seen, status: "unclear" } : i);
+    if (!seen) byText.set(key, i);
+    else byText.set(key, { ...seen, status: seen.status === "unclear" || i.status === "unclear" ? "unclear" : seen.status, done: seen.done || i.done });
   }
   return [...byText.values()];
 }
@@ -518,7 +526,7 @@ export function briefMarkdown(a: Analysis, items: Item[], questions: string[]) {
   const list = checklist(items);
   if (list.length) {
     L.push("", "## Deliverables checklist");
-    for (const i of list) L.push(`- [ ] ${i.statement}${i.status === "unclear" ? " *(scope to confirm)*" : ""}`);
+    for (const i of list) L.push(`- [${i.done ? "x" : " "}] ${i.statement}${i.status === "unclear" ? " *(scope to confirm)*" : ""}`);
   }
   if (questions.length) {
     L.push("", "## Questions for the client");
