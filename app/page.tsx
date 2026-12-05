@@ -247,6 +247,7 @@ export default function Home() {
         </main>
       ) : (
         <main className="mx-auto grid w-full max-w-[1400px] gap-8 px-5 py-6 lg:grid-cols-[1fr_1.1fr_1fr]">
+          <h1 className="sr-only">Review of the client&apos;s request</h1>
           <RequestPane
             text={a.text}
             items={a.items}
