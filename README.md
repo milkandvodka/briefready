@@ -4,7 +4,9 @@ Paste a client's project request and see what they actually agreed, what's vague
 
 **Live:** https://briefready-ten.vercel.app · **AI:** reviewed by [Adaption AI](https://adaptionlabs.ai) (GLM 5.3 Flash)
 
-![BriefReady reviewing a Hinglish request](docs/screenshot.png)
+![BriefReady: the agent's steps appear live, then the review, the questions and a client reply that settles three open points](docs/demo.gif)
+
+*33-second recording of the live app: a Hinglish request reviewed by Adaption AI with each step shown as it happens, then a client reply that settles ordering, budget and deadline.*
 
 ## How it works
 

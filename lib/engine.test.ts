@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentResult } from "./agent";
-import { analyze, briefMarkdown, buildQuestions, fieldStatus, fromAgent, locateQuote, maskContacts, type AiPoint } from "./engine";
+import { analyze, briefMarkdown, buildQuestions, checklist, fieldStatus, fromAgent, locateQuote, maskContacts, type AiPoint } from "./engine";
 import { GOLDEN, HOLDOUT, report, scoreGolden } from "./golden";
 
 const C = "confirmed" as const;
@@ -136,6 +136,15 @@ describe("briefMarkdown", () => {
       "- [ ] We need a website where patients can book appointments online *(to be confirmed)*",
     ]);
     expect(new Set(lines).size).toBe(lines.length);
+  });
+  it("lists one deliverable per client phrase, even when the phrase settles two fields", () => {
+    const base = { status: "confirmed" as const, reason: "Stated in the request.", source: "ai" as const };
+    const items = [
+      { ...base, id: "a", field: "features" as const, statement: "Instagram link needed", quote: "Insta link" },
+      { ...base, id: "b", field: "integrations" as const, statement: "Instagram integration needed", quote: "Insta link" },
+      { ...base, id: "c", field: "pages" as const, statement: "Menu page", quote: "menu page" },
+    ];
+    expect(checklist(items).map((i) => i.statement)).toEqual(["Instagram link needed", "Menu page"]);
   });
   it("shows points the user confirmed by hand as theirs, not the client's", () => {
     const a = analyze("Build a modern website quickly.");

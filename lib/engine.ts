@@ -497,7 +497,7 @@ export function checklist(items: Item[]) {
   const byText = new Map<string, Item>();
   for (const i of items) {
     if (!DELIVERABLE_FIELDS.includes(i.field) || i.status === "missing" || !i.statement.trim()) continue;
-    const key = i.statement.trim().toLowerCase();
+    const key = (i.quote ?? i.statement).trim().toLowerCase(); // one line per client phrase, even if it settles two fields
     const seen = byText.get(key);
     if (!seen) byText.set(key, i);
     else byText.set(key, { ...seen, status: seen.status === "unclear" || i.status === "unclear" ? "unclear" : seen.status, done: seen.done || i.done });
