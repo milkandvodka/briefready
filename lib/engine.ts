@@ -136,15 +136,15 @@ export const LEXICON: Lex[] = [
   { kind: "decision", why: "Ordering can mean on-site payment, a WhatsApp order or a delivery-app link: very different effort.",
     ask: "For online orders: should customers pay on the site, or just send the order to you (e.g. on WhatsApp)?",
     re: /\b(online orders?|online ordering|order online|(?<!in )orders?|ordering)\b/i,
-    settledBy: /\b(whatsapp|swiggy|zomato|cod|cash on delivery|razorpay|upi|stripe|call us)\b/i },
+    settledBy: /\border(s|ing)? (on|via|through|over|by) (whatsapp|call|phone)\b|\bwhatsapp (pe|par|se) order|\b(swiggy|zomato|cod|cash on delivery|razorpay|upi|stripe)\b/i },
   { kind: "decision", why: "Booking can be a simple request form or a live calendar with instant confirmation.",
     ask: "For bookings: should a slot be confirmed instantly from a live calendar, or just sent to you as a request?",
     re: /\b(book(ing|ings)?|appointments?|reservations?)\b/i,
-    settledBy: /\b(calendar|slots?|request form|calendly|whatsapp)\b/i },
+    settledBy: /\b(calendar|slots?|request form|calendly)\b|\bbook(ing|ings)? (on|via|through|over) (whatsapp|call|phone)\b/i },
   { kind: "decision", why: "Payment method and gateway account are not specified.",
     ask: "Which payment methods do you need (UPI, cards, wallets), and do you already have a payment gateway account (e.g. Razorpay)?",
     re: /\b(payments?|pay online|payment gateway|checkout|cart|fees? online|online fees?)\b/i,
-    settledBy: /\b(razorpay|stripe|upi|paytm|phonepe|cod|cash on delivery|paypal|cards?)\b/i },
+    settledBy: /\b(razorpay|stripe|upi|paytm|phonepe|cod|cash on delivery|paypal|card payments?|credit cards?|debit cards?)\b/i },
   { kind: "decision", why: "Who logs in, and what they can do, is not specified.",
     ask: "Who needs to log in (customers, staff, admin), and what should each be able to do?",
     re: /\b(log ?in|sign ?(up|in)|register|registration)\b/i,
@@ -192,7 +192,8 @@ export function lexHits(s: string, context?: string): Hit[] {
 }
 
 // "no online payment", "don't need a login", "payment gateway nahi chahiye": the client has decided.
-const NEG_BEFORE = /\b(no|not|without|don'?t (need|want)|do not (need|want)|never)\s+(\w+\s+){0,2}$/i;
+// "No idea about payments", "not decided on login" are not decisions.
+const NEG_BEFORE = /\b(no|not|without|don'?t (need|want)|do not (need|want)|never)\s+(?!(idea|decided|sure|clarity|clear|finali[sz]ed|yet)\b)(\w+\s+){0,2}$/i;
 const NEG_AFTER = /^\s*(\w+\s+)?(nahi|nahin|not (needed|required))\b/i;
 
 const AMOUNT = /((₹|\brs\.?|\binr\b|\$|\busd\b)\s*\d|\b\d[\d,.]*\s*(k|rs|inr|rupees?|usd|dollars?|lakhs?|lacs?|thousand|hazaa?r)\b)/i;
@@ -259,12 +260,24 @@ function relevant(s: string) {
 }
 
 const GREETING = /^(hi|hello|hey|hii+|dear|namaste|namaskar|good (morning|afternoon|evening))\b/i;
-const SIGN_OFF =/^[ \t]*(thanks|thank you|regards|warm regards|best regards|best|cheers|sent from)\b[^\n]{0,25}$/im;
+// A sign-off line is only the sign-off words ("Thanks,", "Kind regards"), not "Thanks for the details".
+const SIGN_OFF = /^[ \t]*(thanks|thank you|thanks a lot|many thanks|thanks (and|&) regards|regards|kind regards|warm regards|best regards|with regards|best wishes|best|cheers|sincerely|yours (truly|sincerely|faithfully)|rgds)[ \t]*[,.!]*[ \t]*$/gim;
+// Earlier mail or a signature starts at these lines (only once some request text came before them).
+const THREAD = /^[ \t]*(on [^\n]{3,120} wrote:|-{2,}|-+ ?original message ?-+|from: [^\n]+|sent from [^\n]+)[ \t]*$/gim;
 
-// Email signatures and quoted earlier mail ("> ...") are blanked with spaces, so offsets stay valid.
-function requestBody(text: string) {
-  const cut = text.match(SIGN_OFF)?.index ?? text.length;
-  return (text.slice(0, cut).replace(/^[ \t]*>.*$/gm, (l) => " ".repeat(l.length)) + " ".repeat(text.length - cut));
+// Email signatures and earlier mail are blanked with spaces, so offsets stay valid.
+export function requestBody(text: string) {
+  const hasTextBefore = (i: number) => text.slice(0, i).replace(/\s/g, "").length >= 20;
+  let cut = [...text.matchAll(THREAD)].find((m) => hasTextBefore(m.index!))?.index ?? text.length;
+  // A sign-off starts the signature only when just a short block follows it (name, title, contact).
+  for (const m of text.slice(0, cut).matchAll(SIGN_OFF)) {
+    const rest = text.slice(m.index! + m[0].length, cut).split("\n").filter((l) => l.trim() && !/^\s*>/.test(l));
+    if (hasTextBefore(m.index!) && rest.length <= 6 && rest.join("").length <= 300) {
+      cut = m.index!;
+      break;
+    }
+  }
+  return text.slice(0, cut).replace(/^[ \t]*>.*$/gm, (l) => " ".repeat(l.length)) + " ".repeat(text.length - cut);
 }
 
 export function splitClauses(text: string): Span[] {
@@ -290,16 +303,21 @@ export function splitClauses(text: string): Span[] {
 // ---------- rules extraction ----------
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+// The checklist fields a piece of text talks about.
+function fieldsFor(quote: string) {
+  const fields = new Set<FieldKey>(FIELD_KEYS.filter((k) => FIELDS[k].re.test(quote)));
+  for (const h of lexHits(quote)) if (TRIGGERS[h.kind]) fields.add(TRIGGERS[h.kind]!);
+  if (hasExactDate(quote)) fields.add("deadline");
+  // "We'll share photos next week" is about content, not the project deadline.
+  if (fields.has("content") && !DEADLINE_WORD.test(quote) && !hasExactDate(quote)) fields.delete("deadline");
+  return fields;
+}
+
 export function rulesPoints(text: string): Item[] {
   const items: Item[] = [];
   for (const c of splitClauses(text)) {
     const quote = text.slice(c.start, c.end);
-    const fields = new Set<FieldKey>(FIELD_KEYS.filter((k) => FIELDS[k].re.test(quote)));
-    for (const h of lexHits(quote)) if (TRIGGERS[h.kind]) fields.add(TRIGGERS[h.kind]!);
-    if (hasExactDate(quote)) fields.add("deadline");
-    // "We'll share photos next week" is about content, not the project deadline.
-    if (fields.has("content") && !DEADLINE_WORD.test(quote) && !hasExactDate(quote)) fields.delete("deadline");
-    for (const field of fields) {
+    for (const field of fieldsFor(quote)) {
       const j = judge(field, quote, text);
       items.push({
         id: "", field, statement: cap(quote), status: j.status, quote, start: c.start, end: c.end,
@@ -313,7 +331,7 @@ export function rulesPoints(text: string): Item[] {
 // ---------- quote verifier ----------
 type Tok = { w: string; s: number; e: number };
 function tokens(s: string): Tok[] {
-  return [...s.matchAll(/[\p{L}\p{N}]+/gu)].map((m) => ({ w: m[0].toLowerCase(), s: m.index!, e: m.index! + m[0].length }));
+  return [...s.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].map((m) => ({ w: m[0].toLowerCase(), s: m.index!, e: m.index! + m[0].length }));
 }
 
 function lcs(a: string[], b: string[]) {
@@ -331,7 +349,11 @@ function lcs(a: string[], b: string[]) {
 
 // Finds the quote in the text, ignoring case, spacing and punctuation. Quotes of 10+ words may differ by
 // at most 10% of words (model trimmed one); shorter quotes must match exactly. Anything else is rejected.
-// ponytail: O(text words × quote words²) scan; fine for the 6,000-char input cap.
+// Negations and numbers carry the meaning: a fuzzy match may never add or drop one.
+// Quotes over 60 words must match exactly (keeps the O(text × quote²) scan cheap).
+const CRITICAL = /^(no|not|never|nahi|nahin|without|nothing|t)$|\d/;
+const critical = (ws: string[]) => ws.filter((w) => CRITICAL.test(w)).sort().join(" ");
+
 export function locateQuote(text: string, quote: string): Span | null {
   const T = tokens(text);
   const Q = tokens(quote).map((t) => t.w);
@@ -339,16 +361,21 @@ export function locateQuote(text: string, quote: string): Span | null {
   for (let i = 0; i + Q.length <= T.length; i++) {
     if (Q.every((w, k) => T[i + k].w === w)) return { start: T[i].s, end: T[i + Q.length - 1].e };
   }
+  if (Q.length > 60) return null;
+  const qCritical = critical(Q);
   let best: { span: Span; score: number } | null = null;
   for (let i = 0; i + Q.length <= T.length; i++) {
     const win = T.slice(i, i + Q.length);
-    const score = lcs(Q, win.map((t) => t.w)) / Q.length;
+    const words = win.map((t) => t.w);
+    if (critical(words) !== qCritical) continue;
+    const score = lcs(Q, words) / Q.length;
     if (score >= 0.9 && (!best || score > best.score)) best = { span: { start: win[0].s, end: win[win.length - 1].e }, score };
   }
   return best?.span ?? null;
 }
 
 // ---------- pipeline ----------
+const CHECKED_FIELDS = new Set<FieldKey>(["platform", "integrations", "hosting", "maintenance", "acceptance"]);
 const overlaps = (a: Item, b: Item) => a.start! < b.end! && b.start! < a.end!;
 
 export function analyze(text: string, ai: AiPoint[] | null, opts: { verifyText?: string; notice?: string } = {}): Analysis {
@@ -356,26 +383,33 @@ export function analyze(text: string, ai: AiPoint[] | null, opts: { verifyText?:
   const rejected: Analysis["rejected"] = [];
   const items: Item[] = [];
 
+  const verifyIn = requestBody(opts.verifyText ?? text); // quotes from signatures or earlier mail don't count
   for (const p of ai ?? []) {
-    const span = FIELD_KEYS.includes(p.field) ? locateQuote(opts.verifyText ?? text, p.quote) : null;
+    const span = FIELD_KEYS.includes(p.field) ? locateQuote(verifyIn, p.quote) : null;
     if (!span) {
       rejected.push({ statement: p.statement, quote: p.quote }); // no quote, no claim
       continue;
     }
     const quote = text.slice(span.start, span.end);
-    const j = judge(p.field, quote, text, p.status, p.reason);
+    // For fields with precise vocabulary, a Confirmed claim must quote words about that field.
+    const grounded = !CHECKED_FIELDS.has(p.field) || fieldsFor(quote).has(p.field);
+    const j = grounded
+      ? judge(p.field, quote, text, p.status, p.reason)
+      : judge(p.field, quote, text, "unclear", "The quoted words don't clearly state this. Check with the client.");
     items.push({
       id: "", field: p.field, statement: p.statement, status: j.status, quote, ...span,
       reason: j.reason, question: (j.status === "unclear" && (p.question || j.ask)) || undefined, source: "ai",
     });
   }
   // Rule findings the model skipped are kept, so a vague word or a date is never silently lost.
+  // An Unclear rule finding is only replaced by an AI point that is Unclear too.
   for (const r of rules) {
-    if (!items.some((i) => i.field === r.field && overlaps(i, r))) items.push(r);
+    if (!items.some((i) => i.field === r.field && overlaps(i, r) && (r.status !== "unclear" || i.status === "unclear"))) items.push(r);
   }
   items.push(...missingItems(items));
   items.forEach((it, i) => (it.id = `i${i}`));
-  const notice = [opts.notice, fieldStatus(items, "deliverable") === "missing" ? NO_DELIVERABLE : ""].filter(Boolean).join(" ") || undefined;
+  const notWeb = fieldStatus(items, "deliverable") === "missing" || (NON_WEB.test(text) && !WEB.test(text));
+  const notice = [opts.notice, notWeb ? NO_DELIVERABLE : ""].filter(Boolean).join(" ") || undefined;
   return { text, items, rejected, mode: ai ? "ai" : "rules", notice, createdAt: new Date().toISOString() };
 }
 
@@ -386,6 +420,8 @@ export function missingItems(items: Item[]): Item[] {
   }));
 }
 
+const WEB = /\b(web ?sites?|web ?app|webapp|landing page|online (store|shop)|e-?commerce|portal|site)\b|वेबसाइट/i;
+const NON_WEB = /\b(logo|poster|brochure|visiting cards?|business cards?|reels?|video editing|banner|instagram posts?|flyer|packaging|t-?shirts?)\b/i;
 const NO_DELIVERABLE = "BriefReady's checklist is tuned for websites and web apps. Check the Missing list before sending.";
 
 export function fieldStatus(items: Item[], field: FieldKey): Status {
@@ -502,5 +538,7 @@ export function toPlainText(md: string) {
 
 // Emails and phone numbers are masked before text goes to the AI. Same length, so offsets still line up.
 export function maskContacts(text: string) {
-  return text.replace(/[\w.+-]+@[\w-]+\.[\w.]+|\+?\d[\d\s-]{8,}\d/g, (m) => "#".repeat(m.length));
+  return text.replace(/[\w.+-]+@[\w-]+\.[\w.]+|\+\d[\d\s-]{8,}\d|(?<![\w₹$.,-])[6-9]\d{4}[\s-]?\d{5}(?![\w-])/g, (m, at: number) =>
+    m.includes("@") || !/(budget|₹|rs\.?|inr|price|cost|\$)\s*$/i.test(text.slice(Math.max(0, at - 15), at)) ? "#".repeat(m.length) : m,
+  );
 }

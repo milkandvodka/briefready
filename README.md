@@ -63,7 +63,7 @@ lib/engine.ts (pure TypeScript, shared by server and browser)
 
 ## Quality evidence
 
-`npm test` runs 40 unit tests plus two labelled request sets:
+`npm test` runs 57 unit tests plus two labelled request sets:
 
 - **Golden set:** 30 requests (8 Hinglish, plus emails, one-liners, a voice-note transcript and a Devanagari message), 340 field labels. Used during development, so these are in-sample numbers.
 - **Held-out set:** 12 requests labelled before the engine was first run on them. The first-look numbers below are the honest generalisation figure. Later fixes were informed by its misses, so the current held-out numbers are no longer blind.

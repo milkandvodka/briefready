@@ -6,7 +6,7 @@ import { RequestPane } from "@/components/RequestPane";
 import { ReviewPane } from "@/components/ReviewPane";
 import { analyze, briefMarkdown, buildQuestions, MAX_CHARS, type Analysis, type FieldKey, type Item } from "@/lib/engine";
 import { applyReply, diffFields } from "@/lib/reply";
-import { loadSaved, SAVE_KEY, type Saved } from "@/lib/storage";
+import { loadSaved, store, type Saved } from "@/lib/storage";
 
 const SAMPLES = [
   { label: "“Build a modern website quickly”", text: "Build a modern website quickly." },
@@ -33,7 +33,7 @@ export default function Home() {
 
   useEffect(() => {
     // Restore the draft after hydration: localStorage doesn't exist during the server prerender.
-    const saved = loadSaved(localStorage.getItem(SAVE_KEY));
+    const saved = loadSaved(store.get());
     if (saved) {
       const { input: i, useAi: u, ...rest } = saved;
       // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time sync from an external store
@@ -44,7 +44,7 @@ export default function Home() {
     setLoaded(true);
   }, []);
   useEffect(() => {
-    if (loaded) localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, input, useAi, ...s } satisfies Saved));
+    if (loaded) store.set(JSON.stringify({ v: 1, input, useAi, ...s } satisfies Saved));
   }, [loaded, input, useAi, s]);
   useEffect(() => {
     document.querySelector(".hl-selected")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -86,10 +86,11 @@ export default function Home() {
     setBusy(false);
   }
 
+  // The reply text stays in the box (and in the saved draft) until it has been applied.
   async function reply(text: string) {
     setBusy(true);
     const r = await analyseText(text, questions.map((q) => q.text));
-    if (r) setS((p) => (p.analysis ? { ...p, base: p.base ?? p.analysis, analysis: applyReply(p.analysis, r).analysis, briefOverride: null } : p));
+    if (r) setS((p) => (p.analysis ? { ...p, base: p.base ?? p.analysis, analysis: applyReply(p.analysis, r).analysis, briefOverride: null, reply: "" } : p));
     setBusy(false);
   }
 
@@ -258,6 +259,8 @@ export default function Home() {
             onAddQuestion={(text) => setS((p) => ({ ...p, qExtra: [...p.qExtra, text] }))}
             replySlot={
               <ReplyBox
+                text={s.reply}
+                onText={(reply) => setS((p) => ({ ...p, reply }))}
                 busy={busy}
                 changes={s.base ? diffFields(s.base.items, a.items) : null}
                 onApply={reply}
@@ -273,7 +276,7 @@ export default function Home() {
         <button
           className="underline"
           onClick={() => {
-            localStorage.removeItem(SAVE_KEY);
+            store.clear();
             setInput("");
             setS(EMPTY);
           }}

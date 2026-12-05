@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { analyze, maskContacts } from "./engine";
 import { GOLDEN, HOLDOUT, report, scoreGolden } from "./golden";
 
-const hasEnv = Boolean(process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY);
+const hasEnv = Boolean(process.env.ADAPTION_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY);
 
 async function runSet(set: typeof GOLDEN) {
   const { extractWithAI } = await import("./ai");

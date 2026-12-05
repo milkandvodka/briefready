@@ -1,10 +1,22 @@
-// One structured LLM call through Vercel AI Gateway. The model only *suggests* points;
-// lib/engine.ts decides what survives (quote verifier + deterministic guards).
+// One structured LLM call. The model only *suggests* points; lib/engine.ts decides what survives
+// (quote verifier + deterministic guards). Provider: Adaption (OpenAI-compatible) when ADAPTION_API_KEY
+// is set, otherwise Vercel AI Gateway.
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { FIELD_KEYS, FIELDS, type AiPoint } from "./engine";
 
-const MODEL = process.env.AI_GATEWAY_MODEL ?? "anthropic/claude-haiku-5.5";
+function model() {
+  const apiKey = process.env.ADAPTION_API_KEY;
+  if (!apiKey) return process.env.AI_GATEWAY_MODEL ?? "anthropic/claude-haiku-5.5";
+  const adaption = createOpenAICompatible({
+    name: "adaption",
+    baseURL: process.env.ADAPTION_BASE_URL ?? "https://api.prod.adaptionlabs.ai/api/v1",
+    apiKey,
+    supportsStructuredOutputs: true,
+  });
+  return adaption(process.env.ADAPTION_MODEL ?? "qwen3.5-397b");
+}
 
 const schema = z.object({
   points: z.array(
@@ -39,7 +51,7 @@ export async function extractWithAI(text: string, context?: { questions: string[
       `The client's reply (quotes must come from this reply):\n"""\n${text}\n"""`
     : `Client's request:\n"""\n${text}\n"""`;
   const { output } = await generateText({
-    model: MODEL,
+    model: model(),
     system: SYSTEM,
     prompt,
     output: Output.object({ schema }),

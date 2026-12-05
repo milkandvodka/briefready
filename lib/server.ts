@@ -11,13 +11,16 @@ const WINDOW_MS = 60_000;
 const hits = new Map<string, number[]>();
 
 function limited(ip: string, now: number) {
+  if (hits.size > 5000) for (const [k, v] of hits) if (now - v[v.length - 1] >= WINDOW_MS) hits.delete(k);
   const recent = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
   recent.push(now);
   hits.set(ip, recent);
   return recent.length > LIMIT;
 }
 
-export async function handleAnalyze(body: unknown, ip: string, extract: Extract, now = Date.now()): Promise<Result> {
+export async function handleAnalyze(body: unknown, ip: string, extract: Extract, now = Date.now(), contentType?: string): Promise<Result> {
+  // JSON only: a plain-text form post from another site can't spend AI credits.
+  if (contentType !== undefined && !contentType.toLowerCase().startsWith("application/json")) return { status: 415, body: { error: "Send JSON." } };
   const b = (body ?? {}) as { text?: unknown; questions?: unknown };
   if (typeof b.text !== "string" || !b.text.trim()) return { status: 400, body: { error: "Paste a project request first." } };
   if (b.text.length > MAX_CHARS) return { status: 413, body: { error: `Requests are limited to ${MAX_CHARS} characters.` } };

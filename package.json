@@ -11,6 +11,7 @@
     "eval": "node --env-file=.env.local node_modules/vitest/vitest.mjs run lib/ai.eval.test.ts"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.100",
     "ai": "^7.1.1",
     "chrono-node": "^2.10.3",
     "next": "16.5.0",
