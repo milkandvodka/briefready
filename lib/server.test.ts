@@ -3,7 +3,7 @@ import type { AgentResult } from "./agent";
 import type { AiPoint, Analysis } from "./engine";
 import { handleAnalyze } from "./server";
 
-const result = (points: AiPoint[] = []): AgentResult => ({ points, missingQuestions: {}, notWebsite: false, rejected: [], trace: [] });
+const result = (points: AiPoint[] = []): AgentResult => ({ points, missingQuestions: {}, notWebsite: false, rejected: [], trace: [], usage: { input: 0, output: 0 } });
 const never = async (): Promise<AgentResult> => {
   throw new Error("AI must not be called");
 };

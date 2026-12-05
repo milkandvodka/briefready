@@ -105,7 +105,7 @@ describe("review #12 (re-graded): very long AI quotes are rejected cheaply", () 
 
 describe("review #18 (re-graded): the API only accepts JSON posts", () => {
   it("rejects a non-JSON content type with 415", async () => {
-    const r = await handleAnalyze({ text: "website" }, "10.9.9.9", async () => ({ points: [], missingQuestions: {}, notWebsite: false, rejected: [], trace: [] }), Date.now(), "text/plain");
+    const r = await handleAnalyze({ text: "website" }, "10.9.9.9", async () => ({ points: [], missingQuestions: {}, notWebsite: false, rejected: [], trace: [], usage: { input: 0, output: 0 } }), Date.now(), "text/plain");
     expect(r.status).toBe(415);
   });
 });

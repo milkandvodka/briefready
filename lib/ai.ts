@@ -3,7 +3,8 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { runAgent } from "./agent";
 
-const ADAPTION_MODEL = process.env.ADAPTION_MODEL ?? "qwen3.5-397b";
+// GLM 5.3 Flash won our evaluation on Adaption: best accuracy on the held-out set, ~5 s per review, ~$0.0016 each.
+const ADAPTION_MODEL = process.env.ADAPTION_MODEL ?? "glm-5.3-flash";
 
 // Shown in the app next to AI results, so users know which model reviewed their text.
 export const aiEngine = () => (process.env.ADAPTION_API_KEY ? `Adaption (${ADAPTION_MODEL})` : "Vercel AI Gateway");
@@ -20,4 +21,9 @@ function model() {
   return adaption(ADAPTION_MODEL);
 }
 
-export const reviewWithAI = (text: string, context?: { questions: string[] }) => runAgent(text, model(), { questions: context?.questions });
+// Adaption's hosted models reason before answering by default; for this extraction task that only adds
+// latency (measured: Qwen 3.5 397B 21 s with reasoning vs 4.5 s without, same items found).
+const providerOptions = { adaption: { reasoningEffort: process.env.ADAPTION_REASONING ?? "none" } };
+
+export const reviewWithAI = (text: string, context?: { questions: string[] }) =>
+  runAgent(text, model(), { questions: context?.questions, providerOptions });

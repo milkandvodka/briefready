@@ -77,7 +77,7 @@ describe("locateQuote (evidence lock)", () => {
 });
 
 const point = (p: Partial<AiPoint>): AiPoint => ({ field: "deliverable", statement: "", quote: "", status: C, reason: "", question: "", ...p });
-const result = (p: Partial<AgentResult> = {}): AgentResult => ({ points: [], missingQuestions: {}, notWebsite: false, rejected: [], trace: [], ...p });
+const result = (p: Partial<AgentResult> = {}): AgentResult => ({ points: [], missingQuestions: {}, notWebsite: false, rejected: [], trace: [], usage: { input: 0, output: 0 }, ...p });
 
 describe("fromAgent (AI review to brief items)", () => {
   it("keeps verified points with offsets into the original text, even when the AI saw masked text", () => {

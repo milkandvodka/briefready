@@ -195,6 +195,11 @@ export default function Home() {
                 {input.length} / {MAX_CHARS}
               </span>
             </div>
+            {busy && useAi && (
+              <p role="status" className="text-sm text-pen">
+                Adaption AI is reading the message and checking its own work. This takes about 5 to 10 seconds.
+              </p>
+            )}
             {error && (
               <p role="alert" className="text-sm text-miss">
                 {error}
@@ -202,7 +207,7 @@ export default function Home() {
             )}
             <p className="text-xs text-ink-soft">
               {useAi
-                ? "With AI on, the message goes to an AI model through Vercel AI Gateway, with emails and phone numbers masked first. Nothing is stored on our server. Your draft stays in this browser."
+                ? "With AI on, the message is reviewed by Adaption AI (GLM 5.3 Flash), with emails and phone numbers masked first. Nothing is stored on our server. Your draft stays in this browser."
                 : "With AI off, the review runs entirely in your browser. Nothing is sent anywhere."}
             </p>
           </form>
