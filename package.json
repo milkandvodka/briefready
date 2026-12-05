@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run",
+    "eval": "vitest run lib/ai.eval.test.ts"
   },
   "dependencies": {
     "ai": "^7.1.1",
