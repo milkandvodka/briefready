@@ -2,7 +2,7 @@
 
 Paste a client's project request and see what they actually agreed, what's vague and what's missing. BriefReady then drafts an editable brief, a deliverables checklist and the questions to send back.
 
-**Live:** _link added after deploy_
+**Live:** https://briefready-ten.vercel.app
 
 ![BriefReady reviewing a Hinglish request](docs/screenshot.png)
 
