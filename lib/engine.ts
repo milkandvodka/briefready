@@ -294,7 +294,9 @@ export function splitClauses(text: string): Span[] {
   const body = requestBody(text);
   const clauses: Span[] = [];
   for (const sentence of splitBy(body, { start: 0, end: body.length }, /[.!?।]+(?=\s|$)|[;\n]+/g)) {
-    const frags = splitBy(body, sentence, /,(?!\d)|\s(?:and|aur|&|plus|also|but|lekin)\s/gi);
+    // "Pages: Home, Services, Contact" is one list, not three clauses.
+    const isList = /^[^,:]{1,30}:[^,]+(,[^,]+)+$/.test(body.slice(sentence.start, sentence.end));
+    const frags = isList ? [sentence] : splitBy(body, sentence, /,(?!\d)|\s(?:and|aur|&|plus|also|but|lekin)\s/gi);
     // Fragments that say nothing on their own ("Home", "Hi bhai") join a neighbour in the same sentence.
     const merged: Span[] = [];
     let carry: number | null = null;

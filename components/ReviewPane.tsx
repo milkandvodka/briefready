@@ -106,7 +106,7 @@ function ItemRow({ it, bar, active, onSelect, onPatch, onDelete }: { it: Item; b
           aria-label={`Status of ${FIELDS[it.field].label} point`}
           value={it.status}
           onChange={(e) => onPatch(it.id, { status: e.target.value as Status })}
-          className="ml-auto rounded border border-rule bg-sheet px-1 py-0.5 text-xs"
+          className="ml-auto min-h-6 rounded border border-rule bg-sheet px-1 py-0.5 text-xs"
         >
           <option value="confirmed">Confirmed</option>
           <option value="unclear">Unclear</option>
@@ -119,7 +119,7 @@ function ItemRow({ it, bar, active, onSelect, onPatch, onDelete }: { it: Item; b
             e.stopPropagation();
             onDelete(it.id);
           }}
-          className="rounded px-1.5 text-ink-soft hover:bg-miss-bg hover:text-miss"
+          className="min-h-6 min-w-6 rounded px-1.5 text-ink-soft hover:bg-miss-bg hover:text-miss"
         >
           ×
         </button>
@@ -128,6 +128,8 @@ function ItemRow({ it, bar, active, onSelect, onPatch, onDelete }: { it: Item; b
         rows={1}
         value={it.statement}
         onChange={(e) => onPatch(it.id, { statement: e.target.value })}
+        // Typing the client's answer into a Missing point settles it; it moves to Confirmed once you leave the box, not mid-typing.
+        onBlur={() => it.status === "missing" && it.statement.trim() && onPatch(it.id, { status: "confirmed", reason: "Added by you." })}
         placeholder={it.status === "missing" ? "Type the answer once the client tells you" : "Describe the point"}
         aria-label={`${FIELDS[it.field].label} point text`}
         className="mt-1 w-full resize-none rounded border border-transparent bg-transparent px-1 py-0.5 text-[0.95rem] field-sizing-content hover:border-rule focus:border-pen"

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { LiveSteps } from "@/components/AgentSteps";
-import { BriefPane } from "@/components/BriefPane";
+import { BriefPane, type Tab } from "@/components/BriefPane";
 import { ReplyBox } from "@/components/ReplyBox";
 import { RequestPane } from "@/components/RequestPane";
 import { ReviewPane } from "@/components/ReviewPane";
@@ -35,6 +35,7 @@ export default function Home() {
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [last, setLast] = useState<typeof EMPTY | null>(null); // the review "New request" replaced, for one-click return
+  const [tab, setTab] = useState<Tab>("brief");
 
   useEffect(() => {
     // Restore the draft after hydration: localStorage doesn't exist during the server prerender.
@@ -95,6 +96,9 @@ export default function Home() {
     if (result) {
       setS({ ...EMPTY, analysis: result });
       setSelected(null);
+      setTab("brief");
+      // The form (and the focused button) is replaced by the result: move focus there so keyboard and screen-reader users land on it.
+      requestAnimationFrame(() => document.getElementById("result-h")?.focus());
     }
     setBusy(false);
   }
@@ -121,8 +125,12 @@ export default function Home() {
         return { ...i, ...change, edited: true, ...(byHand && i.note === undefined ? { note: "" } : {}) };
       }),
     );
+  // A point you add settles its field, so that field's "Missing" placeholder (and its question) goes.
   const add = (field: FieldKey, statement: string) =>
-    setItems((items) => [...items, { id: `u${Date.now()}`, field, statement, status: "confirmed", reason: "Added by you.", source: "you", edited: true, note: "" }]);
+    setItems((items) => [
+      ...items.filter((i) => !(i.field === field && i.status === "missing")),
+      { id: `u${Date.now()}`, field, statement, status: "confirmed", reason: "Added by you.", source: "you", edited: true, note: "" },
+    ]);
 
   return (
     <div className="flex min-h-full flex-col">
@@ -260,7 +268,18 @@ export default function Home() {
         </main>
       ) : (
         <main className="mx-auto grid w-full max-w-[1400px] gap-8 px-5 py-6 lg:grid-cols-[1fr_1.1fr_1fr]">
-          <h1 className="sr-only">Review of the client&apos;s request</h1>
+          <h1 id="result-h" tabIndex={-1} className="sr-only">
+            Review of the client&apos;s request
+          </h1>
+          {/* On a phone the three panes stack, and the questions are about three screens down; keyboard users get it as a skip link. */}
+          <nav aria-label="Jump to" className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm lg:sr-only lg:col-span-3 lg:focus-within:not-sr-only">
+            <span className="text-ink-soft">Jump to</span>
+            <a href="#rev-h" className="text-pen underline underline-offset-4">Review</a>
+            <a href="#brief" onClick={() => setTab("brief")} className="text-pen underline underline-offset-4">Brief</a>
+            <a href="#brief" onClick={() => setTab("questions")} className="text-pen underline underline-offset-4">
+              Questions to send ({questions.length})
+            </a>
+          </nav>
           <RequestPane
             text={a.text}
             items={a.items}
@@ -281,6 +300,8 @@ export default function Home() {
             onAdd={add}
           />
           <BriefPane
+            tab={tab}
+            onTab={setTab}
             items={a.items}
             markdown={markdown}
             overridden={s.briefOverride !== null}

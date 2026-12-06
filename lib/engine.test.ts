@@ -32,6 +32,7 @@ describe("robustness", () => {
     const quotes = (t: string) => analyze(t).items.filter((i) => i.quote).map((i) => i.quote);
     expect(quotes(GOLDEN[1].text)).toContain("mere café ke liye website chahiye");
     expect(quotes("Need Home, About, Contact pages.")).toContain("Need Home, About, Contact pages");
+    expect(quotes("Pages: Home, Services, Book an appointment, Contact.")).toContain("Pages: Home, Services, Book an appointment, Contact");
   });
   it("locates a Devanagari quote", () => {
     expect(locateQuote("मुझे एक वेबसाइट चाहिए", "वेबसाइट चाहिए")).not.toBeNull();

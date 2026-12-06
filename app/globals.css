@@ -34,6 +34,7 @@ body {
   cursor: pointer;
   border-radius: 2px;
   padding: 0 0.08em;
+  background-color: transparent; /* <mark> is yellow by default; only the stroke should show */
   background-repeat: no-repeat;
   background-size: 100% 100%;
   -webkit-box-decoration-break: clone;

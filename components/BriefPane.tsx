@@ -4,8 +4,11 @@ import { briefRows, checklist, clientMessage, toPlainText, type Item } from "@/l
 import { copyText } from "@/lib/clipboard";
 
 export type Q = { key: string; text: string };
+export type Tab = "brief" | "questions";
 
 type Props = {
+  tab: Tab;
+  onTab: (tab: Tab) => void;
   items: Item[];
   markdown: string;
   overridden: boolean;
@@ -19,7 +22,7 @@ type Props = {
 };
 
 export function BriefPane(p: Props) {
-  const [tab, setTab] = useState<"brief" | "questions">("brief");
+  const { tab, onTab: setTab } = p;
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState("");
   const [fallback, setFallback] = useState<string | null>(null);
@@ -38,10 +41,13 @@ export function BriefPane(p: Props) {
     setStatus("Downloaded brief.md.");
   }
   const message = clientMessage(p.questions.map((q) => q.text));
-  const tabBtn = (id: "brief" | "questions", label: string) => (
+  const tabBtn = (id: Tab, label: string) => (
     <button
       role="tab"
+      id={`tab-${id}`}
       aria-selected={tab === id}
+      aria-controls="brief-panel"
+      tabIndex={tab === id ? 0 : -1}
       onClick={() => setTab(id)}
       className={`border-b-2 px-1 pb-1 text-sm font-semibold ${tab === id ? "border-pen text-ink" : "border-transparent text-ink-soft hover:text-ink"}`}
     >
@@ -50,12 +56,24 @@ export function BriefPane(p: Props) {
   );
 
   return (
-    <section aria-label="Brief and questions" className="flex flex-col gap-3">
-      <div role="tablist" className="flex gap-5">
+    <section id="brief" aria-label="Brief and questions" className="flex scroll-mt-4 flex-col gap-3">
+      <div
+        role="tablist"
+        className="flex gap-5"
+        onKeyDown={(e) => {
+          // ARIA tabs: arrow keys (and Home/End) move between the two tabs.
+          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+          e.preventDefault();
+          const next: Tab = e.key === "Home" ? "brief" : e.key === "End" ? "questions" : tab === "brief" ? "questions" : "brief";
+          setTab(next);
+          document.getElementById(`tab-${next}`)?.focus();
+        }}
+      >
         {tabBtn("brief", "Brief")}
         {tabBtn("questions", `Questions to send (${p.questions.length})`)}
       </div>
 
+      <div role="tabpanel" id="brief-panel" aria-labelledby={`tab-${tab}`}>
       {tab === "brief" ? (
         <div className="flex flex-col gap-3">
           {editing || p.overridden ? (
@@ -126,6 +144,7 @@ export function BriefPane(p: Props) {
           {p.replySlot}
         </div>
       )}
+      </div>
 
       <p aria-live="polite" className={`min-h-5 text-sm ${fallback ? "text-miss" : "text-ok"}`}>
         {status}
