@@ -78,8 +78,9 @@ AI results vary between runs, so each AI row is the **mean of 3 full runs**, wit
 
 **Other checks:**
 - **Tests:** 82 unit tests, including the agent loop and its live progress against a simulated model, and the streamed response; guards mutation-checked.
-- **Browser tests:** end-to-end runs on the production URL.
-- **Accessibility:** axe-core finds 0 WCAG A/AA violations.
+- **Browser checks:** 18 checks run in CI on every push, against a production build (`npm run e2e`). They cover keyboard paths, the phone layout, editing the review, copying, and an axe scan of each screen. Scripted AI-mode runs also cover the production URL.
+- **Usability walkthrough (6 Dec):** 5 personas did the core task on the live site: a laptop user with a long email, a phone user in Hinglish, a project manager editing after a call, a keyboard-only user, and a user with AI off. This is not user testing with real people. It found 8 problems, including questions 3 screens down on a phone, focus lost after a review, and an answer typed into a Missing point being ignored by the brief. All are fixed, and each has a browser check above.
+- **Accessibility:** axe-core finds 0 WCAG 2.2 A/AA violations on every screen, checked in CI.
 - **Lighthouse (production):** Performance 88–92 across runs, Accessibility 100, Best Practices 100, SEO 100.
 - **CI:** runs on every push.
 - **Cost:** about $0.0007 per review; a full 42-request evaluation costs about $0.03.
@@ -88,7 +89,7 @@ AI results vary between runs, so each AI row is the **mean of 3 full runs**, wit
 
 - **AI:** Adaption AI `glm-5.3-flash`, via the Vercel AI SDK 7.1, `@ai-sdk/openai-compatible` and Zod 4.
 - **App:** Next.js 16.5, React 19, TypeScript, Tailwind 4, chrono-node (basic mode).
-- **Testing:** Vitest; Playwright and axe-core for local checks only.
+- **Testing:** Vitest; Playwright and axe-core browser checks, which use the installed Chrome.
 - **Hosting and CI:** Vercel and GitHub Actions.
 
 ## Run locally
