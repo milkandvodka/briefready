@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "e2e": "node e2e/usability.mjs",
     "eval": "node --env-file=.env.local node_modules/vitest/vitest.mjs run lib/ai.eval.test.ts --silent=false"
   },
   "dependencies": {
@@ -24,8 +25,10 @@
     "@types/node": "^22.20.7",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "axe-core": "^4.14.1",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
+    "playwright-core": "^1.65.2",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"

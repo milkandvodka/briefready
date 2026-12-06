@@ -274,9 +274,9 @@ export default function Home() {
           {/* On a phone the three panes stack, and the questions are about three screens down; keyboard users get it as a skip link. */}
           <nav aria-label="Jump to" className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm lg:sr-only lg:col-span-3 lg:focus-within:not-sr-only">
             <span className="text-ink-soft">Jump to</span>
-            <a href="#rev-h" className="text-pen underline underline-offset-4">Review</a>
-            <a href="#brief" onClick={() => setTab("brief")} className="text-pen underline underline-offset-4">Brief</a>
-            <a href="#brief" onClick={() => setTab("questions")} className="text-pen underline underline-offset-4">
+            <a href="#rev-h" className="py-1 text-pen underline underline-offset-4">Review</a>
+            <a href="#brief" onClick={() => setTab("brief")} className="py-1 text-pen underline underline-offset-4">Brief</a>
+            <a href="#brief" onClick={() => setTab("questions")} className="py-1 text-pen underline underline-offset-4">
               Questions to send ({questions.length})
             </a>
           </nav>
