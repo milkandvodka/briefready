@@ -31,7 +31,6 @@ body {
 
 /* Highlighter strokes on the client's message: the one bold element of the page. */
 .hl {
-  cursor: pointer;
   border-radius: 2px;
   padding: 0 0.08em;
   background-color: transparent; /* <mark> is yellow by default; only the stroke should show */
@@ -39,6 +38,9 @@ body {
   background-size: 100% 100%;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
+}
+.hl[role="button"] {
+  cursor: pointer;
 }
 .hl-confirmed {
   background-image: linear-gradient(transparent 36%, var(--color-ok-hl) 36%, var(--color-ok-hl) 94%, transparent 94%);
@@ -58,8 +60,22 @@ body {
     background-size: 0% 100%;
   }
 }
+/* Brief rows in the start-page example slide in after the highlights. Transform only, so text contrast never dips. */
+.rise {
+  animation: rise 0.4s ease-out both;
+}
+@keyframes rise {
+  from {
+    transform: translateY(6px);
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .draw .hl {
+  .draw .hl,
+  .rise {
     animation: none;
   }
 }

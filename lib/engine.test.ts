@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentResult } from "./agent";
-import { analyze, briefMarkdown, buildQuestions, checklist, fieldStatus, fromAgent, locateQuote, maskContacts, type AiPoint } from "./engine";
+import { analyze, briefMarkdown, buildQuestions, checklist, fieldStatus, fromAgent, locateQuote, maskContacts, readiness, type AiPoint } from "./engine";
 import { GOLDEN, HOLDOUT, report, scoreGolden } from "./golden";
 
 const C = "confirmed" as const;
@@ -153,5 +153,16 @@ describe("briefMarkdown", () => {
       i.field === "deadline" ? { ...i, status: "confirmed" as const, statement: "Live by 20 Jan", edited: true, note: "" } : i,
     );
     expect(briefMarkdown(a, items, [])).toContain("- **Deadline:** Live by 20 Jan (confirmed by you)");
+  });
+});
+
+describe("readiness", () => {
+  it("counts the must-know checklist points the client settled", () => {
+    const r = readiness(analyze(GOLDEN[1].text).items); // the Hinglish café request
+    expect(r.total).toBe(11);
+    expect(r.clear).toBe(3); // project, pages, content
+    expect(r.fields.find((f) => f.field === "budget")?.status).toBe("unclear");
+    expect(r.fields.find((f) => f.field === "hosting")?.status).toBe("missing");
+    expect(r.fields.some((f) => f.field === "integrations")).toBe(false); // optional, so not a must-know
   });
 });

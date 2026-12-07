@@ -389,10 +389,16 @@ export function locateQuote(text: string, quote: string): Span | null {
 // ---------- pipeline ----------
 
 // Rules-only review (AI off or unavailable): keyword rules, checklist, guards. No network.
-export function analyze(text: string, opts: { notice?: string } = {}): Analysis {
+// The rules review's points (with Missing), without the Analysis wrapper's timestamp.
+export function ruleItems(text: string): Item[] {
   const items = rulesPoints(text);
   items.push(...missingItems(items));
   items.forEach((it, i) => (it.id = `i${i}`));
+  return items;
+}
+
+export function analyze(text: string, opts: { notice?: string } = {}): Analysis {
+  const items = ruleItems(text);
   const notice = [opts.notice, notWebsite(text, items) ? NO_DELIVERABLE : ""].filter(Boolean).join(" ") || undefined;
   return { text, items, rejected: [], mode: "rules", notice, createdAt: new Date().toISOString() };
 }
@@ -441,6 +447,12 @@ export const NO_DELIVERABLE = "BriefReady's checklist is tuned for websites and 
 export function fieldStatus(items: Item[], field: FieldKey): Status {
   const its = items.filter((i) => i.field === field);
   return its.some((i) => i.status === "unclear") ? "unclear" : its.some((i) => i.status === "confirmed") ? "confirmed" : "missing";
+}
+
+// How close the request is to quotable: the required checklist points, each with its status.
+export function readiness(items: Item[]) {
+  const fields = FIELD_KEYS.filter((k) => FIELDS[k].required).map((field) => ({ field, label: FIELDS[field].label, status: fieldStatus(items, field) }));
+  return { fields, clear: fields.filter((f) => f.status === "confirmed").length, total: fields.length };
 }
 
 // ---------- questions ----------

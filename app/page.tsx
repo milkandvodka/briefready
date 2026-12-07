@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { LiveSteps } from "@/components/AgentSteps";
 import { BriefPane, type Tab } from "@/components/BriefPane";
+import { Compare, Hero, HowItWorks, SAMPLES } from "@/components/Landing";
+import { Readiness } from "@/components/Readiness";
 import { ReplyBox } from "@/components/ReplyBox";
 import { RequestPane } from "@/components/RequestPane";
 import { ReviewPane } from "@/components/ReviewPane";
@@ -10,18 +12,6 @@ import { applyReply, diffFields } from "@/lib/reply";
 import type { StepEvent } from "@/lib/agent";
 import { loadSaved, store, type Saved } from "@/lib/storage";
 import { readEvents } from "@/lib/stream";
-
-const SAMPLES = [
-  { label: "“Build a modern website quickly”", text: "Build a modern website quickly." },
-  {
-    label: "Hinglish café request",
-    text: "Hi bhai, mere café ke liye website chahiye. Simple sa design ho, menu page, online order aur Insta link. Logo humare paas hai. Diwali se pehle live karna hai, budget thoda kam hai.",
-  },
-  {
-    label: "Clinic email",
-    text: "Hi, we're a small physiotherapy clinic in Pune. We need a website where patients can book appointments online and see our services and prices. We have photos of the clinic but no text yet. Something clean and professional. Budget is around ₹25,000. Ideally live by 15 January. Our receptionist should be able to update the timings herself.",
-  },
-];
 
 const EMPTY: Omit<Saved, "v" | "input" | "useAi"> = { analysis: null, base: null, reply: "", qEdits: {}, qHidden: [], qExtra: [], briefOverride: null };
 
@@ -137,9 +127,14 @@ export default function Home() {
       <header className="border-b border-rule bg-sheet">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
           <button onClick={newRequest} className="text-xl font-bold tracking-tight text-ink">
-            Brief<span className="text-pen">Ready</span>
+            Brief<span className="bg-[linear-gradient(transparent_58%,var(--color-ok-hl)_58%)] text-pen">Ready</span>
           </button>
-          <span className="hidden text-sm text-ink-soft sm:inline">Turn a vague client request into a clear brief.</span>
+          {!a && (
+            <nav aria-label="Page" className="ml-auto flex gap-5 text-sm font-medium">
+              <a href="#how" className="py-1 hover:text-pen">How it works</a>
+              <a href="#try" className="py-1 hover:text-pen">Try it</a>
+            </nav>
+          )}
           {a && (
             <div className="ml-auto flex flex-wrap items-center gap-3 text-sm">
               <span className={`rounded-full px-2.5 py-0.5 font-medium ${a.mode === "ai" ? "bg-pen/10 text-pen" : "bg-paper text-ink-soft ring-1 ring-rule"}`}>
@@ -167,104 +162,96 @@ export default function Home() {
       )}
 
       {!a ? (
-        <main className="mx-auto grid w-full max-w-[1100px] gap-8 px-5 py-10 lg:grid-cols-[1.5fr_1fr]">
-          <form
-            className="flex flex-col gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              review(input);
+        <main className="flex flex-col">
+          <Hero
+            busy={busy}
+            onReview={(text) => {
+              setInput(text);
+              document.getElementById("try")?.scrollIntoView({ behavior: "smooth" }); // the agent's live steps show there
+              review(text);
             }}
-          >
-            <h1 className="text-3xl font-semibold tracking-tight">Paste the client&apos;s message</h1>
-            <p className="text-ink-soft">
-              From WhatsApp, email or a marketplace. English, Hinglish or a mix. BriefReady shows what the client actually agreed, what&apos;s vague and what&apos;s missing, then drafts the brief and the questions to send back.
-            </p>
-            <ol className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-ink-soft">
-              <li><b className="text-ink">1.</b> Paste the message</li>
-              <li><b className="text-ink">2.</b> Review what&apos;s confirmed, unclear and missing</li>
-              <li><b className="text-ink">3.</b> Copy the brief and the questions</li>
-            </ol>
-            {last?.analysis && (
-              <button
-                type="button"
-                onClick={() => {
-                  setS(last);
-                  setLast(null);
+          />
+          <section id="try" aria-labelledby="try-h" className="scroll-mt-4 border-t border-rule">
+            <div className="mx-auto grid w-full max-w-[1200px] gap-10 px-5 py-14 lg:grid-cols-[1.5fr_1fr]">
+              <form
+                className="flex flex-col gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  review(input);
                 }}
-                className="self-start text-sm text-pen underline underline-offset-4"
               >
-                Back to your last review
-              </button>
-            )}
-            <textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="e.g. Need a website for my bakery, something modern, ASAP"
-              aria-label="Client's message"
-              className="min-h-72 w-full rounded-[3px] border border-rule bg-sheet px-5 py-4 font-serif text-[1.02rem] leading-[1.8] shadow-[0_1px_0_var(--color-rule)]"
-            />
-            <div className="flex flex-wrap items-center gap-3">
-              <button disabled={busy} className="rounded-md bg-pen px-5 py-2.5 font-semibold text-white hover:bg-pen-dark disabled:opacity-60">
-                {busy ? "Reviewing…" : "Review request"}
-              </button>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} className="accent-pen" />
-                Use AI
-              </label>
-              <span className={`ml-auto text-xs ${input.length > MAX_CHARS ? "text-miss" : "text-ink-soft"}`}>
-                {input.length} / {MAX_CHARS}
-              </span>
-            </div>
-            {busy && useAi && <LiveSteps events={steps} />}
-            {error && (
-              <p role="alert" className="text-sm text-miss">
-                {error}
-              </p>
-            )}
-            <p className="text-xs text-ink-soft">
-              {useAi
-                ? "With AI on, the message is reviewed by Adaption AI (GLM 5.3 Flash), with emails and phone numbers masked first. Nothing is stored on our server. Your draft stays in this browser."
-                : "With AI off, the review runs entirely in your browser. Nothing is sent anywhere."}
-            </p>
-          </form>
+                <h2 id="try-h" className="text-3xl font-semibold tracking-tight">Paste your client&apos;s message</h2>
+                <p className="text-ink-soft">From WhatsApp, email or a marketplace. English, Hinglish or a mix.</p>
+                {last?.analysis && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setS(last);
+                      setLast(null);
+                    }}
+                    className="self-start text-sm text-pen underline underline-offset-4"
+                  >
+                    Back to your last review
+                  </button>
+                )}
+                <textarea
+                  id="msg"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder="e.g. Need a website for my bakery, something modern, ASAP"
+                  aria-label="Client's message"
+                  className="min-h-64 w-full rounded-2xl rounded-tl-sm border border-rule bg-sheet px-5 py-4 font-serif text-[1.02rem] leading-[1.8] shadow-[0_1px_2px_rgb(28_37_65/0.08)]"
+                />
+                <div className="flex flex-wrap items-center gap-3">
+                  <button disabled={busy} className="rounded-lg bg-pen px-5 py-3 font-semibold text-white hover:bg-pen-dark disabled:opacity-60">
+                    {busy ? "Reviewing…" : "Review request"}
+                  </button>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} className="accent-pen" />
+                    Use AI
+                  </label>
+                  <span className={`ml-auto text-xs ${input.length > MAX_CHARS ? "text-miss" : "text-ink-soft"}`}>
+                    {input.length} / {MAX_CHARS}
+                  </span>
+                </div>
+                {busy && useAi && <LiveSteps events={steps} />}
+                {error && (
+                  <p role="alert" className="text-sm text-miss">
+                    {error}
+                  </p>
+                )}
+                <p className="text-xs text-ink-soft">
+                  {useAi
+                    ? "With AI on, the message is reviewed by Adaption AI (GLM 5.3 Flash), with emails and phone numbers masked first. Nothing is stored on our server. Your draft stays in this browser."
+                    : "With AI off, the review runs entirely in your browser. Nothing is sent anywhere."}
+                </p>
+              </form>
 
-          <aside className="flex flex-col gap-6 lg:pt-14">
-            <div>
-              <h2 className="mb-2 font-semibold">Try a sample</h2>
-              <ul className="flex flex-col gap-1.5">
-                {SAMPLES.map((x) => (
-                  <li key={x.label}>
-                    <button
-                      disabled={busy}
-                      onClick={() => {
-                        setInput(x.text);
-                        review(x.text);
-                      }}
-                      className="text-left text-pen underline decoration-pen/30 underline-offset-4 hover:decoration-pen"
-                    >
-                      {x.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <aside aria-labelledby="ex-h" className="flex flex-col gap-3 lg:pt-12">
+                <h3 id="ex-h" className="font-semibold">Or review an example</h3>
+                <ul className="flex flex-col gap-2">
+                  {SAMPLES.map((x) => (
+                    <li key={x.label}>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setInput(x.text);
+                          review(x.text);
+                        }}
+                        className="w-full rounded-xl bg-sheet px-4 py-3 text-left ring-1 ring-rule hover:ring-ink disabled:opacity-60"
+                      >
+                        <span className="block text-sm font-semibold">{x.label}</span>
+                        <span className="mt-0.5 line-clamp-2 block font-serif text-sm text-ink-soft">{x.text}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </aside>
             </div>
-            <div className="text-sm">
-              <h2 className="mb-2 font-semibold text-base">What you get</h2>
-              <p className="mb-2">
-                <span className="hl hl-confirmed">Confirmed</span> points the client stated clearly, each with their exact words.
-              </p>
-              <p className="mb-2">
-                <span className="hl hl-unclear">Unclear</span> wording like “modern”, “ASAP” or “budget thoda kam hai”.
-              </p>
-              <p className="mb-2">
-                <span className="font-semibold text-miss">Missing</span> decisions every website needs that the message never covers.
-              </p>
-              <p className="text-ink-soft">Then an editable brief, a deliverables checklist and a short list of questions to copy and send.</p>
-            </div>
-            <p className="text-xs text-ink-soft">
-              Rule of the tool: no quote, no claim. If the client&apos;s words aren&apos;t in the message, it isn&apos;t listed as agreed.
-            </p>
-          </aside>
+          </section>
+          <HowItWorks />
+          <Compare />
         </main>
       ) : (
         <main className="mx-auto grid w-full max-w-[1400px] gap-8 px-5 py-6 lg:grid-cols-[1fr_1.1fr_1fr]">
@@ -280,6 +267,23 @@ export default function Home() {
               Questions to send ({questions.length})
             </a>
           </nav>
+          <div className="flex flex-col gap-4 rounded-xl bg-sheet p-4 ring-1 ring-rule sm:flex-row sm:items-center lg:col-span-3">
+            <div className="min-w-0 flex-1">
+              <Readiness items={a.items} chips />
+            </div>
+            {questions.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTab("questions");
+                  document.getElementById("brief")?.scrollIntoView({ behavior: "smooth" });
+                }}
+                className="shrink-0 rounded-lg bg-pen px-4 py-2.5 font-semibold text-white hover:bg-pen-dark"
+              >
+                See the {questions.length} questions that close the gaps
+              </button>
+            )}
+          </div>
           <RequestPane
             text={a.text}
             items={a.items}

@@ -2,6 +2,7 @@
 import { FIELDS, type Item, type TraceStep } from "@/lib/engine";
 import { STEP, took } from "./AgentSteps";
 import { segments } from "@/lib/highlight";
+import { Num } from "./Landing";
 
 const STATUS_TEXT = { confirmed: "Confirmed", unclear: "Unclear" } as const;
 
@@ -56,10 +57,11 @@ export function RequestPane(props: Omit<Props, "origin"> & { reply?: { text: str
   const missing = props.items.filter((i) => i.status === "missing");
   return (
     <section aria-labelledby="req-h" className="flex flex-col gap-3 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto">
-      <h2 id="req-h" className="text-sm font-semibold text-ink-soft">
-        Client&apos;s message
+      <h2 id="req-h" className="flex items-center gap-2 text-sm font-semibold">
+        <Num n={1} />
+        The client&apos;s message
       </h2>
-      <div className="rounded-[3px] border border-rule bg-sheet px-6 py-5 shadow-[0_1px_0_var(--color-rule)]">
+      <div className="rounded-2xl rounded-tl-sm bg-sheet px-6 py-5 shadow-[0_1px_2px_rgb(28_37_65/0.12)]">
         <MarkedText {...props} origin="request" />
         {missing.length > 0 && (
           <p className="mt-5 border-t border-dashed border-miss/40 pt-3 text-sm text-miss">
@@ -71,13 +73,13 @@ export function RequestPane(props: Omit<Props, "origin"> & { reply?: { text: str
       {props.reply && (
         <>
           <h3 className="mt-2 text-sm font-semibold text-ink-soft">Client&apos;s reply</h3>
-          <div className="rounded-[3px] border border-rule bg-sheet px-6 py-5">
+          <div className="rounded-2xl rounded-tl-sm bg-sheet px-6 py-5 shadow-[0_1px_2px_rgb(28_37_65/0.12)]">
             <MarkedText {...props} text={props.reply.text} origin="reply" drawKey={props.drawKey + "r"} />
           </div>
         </>
       )}
       {props.trace && props.trace.length > 0 && (
-        <div className="rounded-[3px] border border-rule bg-sheet px-4 py-3 text-sm">
+        <div className="rounded-xl bg-sheet px-4 py-3 text-sm ring-1 ring-rule">
           <h3 className="mb-1 font-semibold">How this review was made</h3>
           <p className="mb-2 text-xs text-ink-soft">{props.engine ?? "The AI"} reviewed the message, then checked its own work:</p>
           <ol className="flex flex-col gap-1">

@@ -38,15 +38,19 @@ const questions = (p) => p.locator("textarea[aria-label^=Question]").evaluateAll
 {
   const { ctx, p, errors } = await open();
   await scan(p, "the start screen");
-  await p.getByLabel("Client's message").fill(MSG);
+  await p.getByRole("button", { name: "One-liner", exact: true }).click();
+  const demo = await p.locator("figure").textContent();
+  check("start page: picking an example shows its brief at once", demo.includes("Build a modern website quickly.") && demo.includes("Never mentioned") && demo.includes("must-know points are clear"), demo.slice(0, 80));
+  await p.getByLabel("Client's message", { exact: true }).fill(MSG);
   await p.keyboard.press("Tab");
   await p.keyboard.press("Enter");
-  await p.waitForSelector("mark.hl");
+  await p.waitForSelector("#result-h");
   await p.waitForTimeout(800); // highlighter animation
   await scan(p, "the review");
 
   const bg = await p.locator("mark.hl").first().evaluate((e) => getComputedStyle(e).backgroundColor);
   check("highlights show only the stroke, not <mark>'s default yellow", bg === "rgba(0, 0, 0, 0)", bg);
+  check("the review says how close the request is to quotable", /of 11 must-know points are clear/.test(await p.locator("main").textContent()));
   const focus = await p.evaluate(() => document.activeElement?.id);
   check("focus moves to the result after a review", focus === "result-h", focus);
 
@@ -84,6 +88,10 @@ const questions = (p) => p.locator("textarea[aria-label^=Question]").evaluateAll
   const clip = await p.evaluate(() => navigator.clipboard.readText());
   check("copy puts the questions on the clipboard", /^Hi!/.test(clip) && clip.includes("1. "), clip.slice(0, 60));
 
+  await p.getByRole("tab", { name: /^Brief$/ }).click();
+  await p.getByRole("button", { name: /questions that close the gaps/ }).click();
+  check("the summary button opens the questions", (await p.getByRole("tab", { name: /^Questions/ }).getAttribute("aria-selected")) === "true");
+
   const small = await p.locator("li[id^=item-] select, li[id^=item-] button").evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width < 24 || r.height < 24; }).length);
   check("point controls are at least 24 px (WCAG 2.2)", small === 0, small);
   check("no page errors (desktop)", errors.length === 0, errors);
@@ -93,9 +101,9 @@ const questions = (p) => p.locator("textarea[aria-label^=Question]").evaluateAll
 // Phone: the three panes stack, so the jump link has to bring the questions on screen.
 {
   const { ctx, p, errors } = await open({ ...devices["Pixel 7"] });
-  await p.getByLabel("Client's message").fill(MSG);
+  await p.getByLabel("Client's message", { exact: true }).fill(MSG);
   await p.getByRole("button", { name: "Review request" }).tap();
-  await p.waitForSelector("mark.hl");
+  await p.waitForSelector("#result-h");
   const overflow = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   check("phone: no sideways scrolling", !overflow);
   const link = p.getByRole("link", { name: /Questions/ });

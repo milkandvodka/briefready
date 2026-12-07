@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from "react";
 import { briefRows, checklist, clientMessage, toPlainText, type Item } from "@/lib/engine";
 import { copyText } from "@/lib/clipboard";
+import { Num } from "./Landing";
 
 export type Q = { key: string; text: string };
 export type Tab = "brief" | "questions";
@@ -56,7 +57,11 @@ export function BriefPane(p: Props) {
   );
 
   return (
-    <section id="brief" aria-label="Brief and questions" className="flex scroll-mt-4 flex-col gap-3">
+    <section id="brief" aria-labelledby="brief-h" className="flex scroll-mt-4 flex-col gap-3">
+      <h2 id="brief-h" className="flex items-center gap-2 text-sm font-semibold">
+        <Num n={3} />
+        Your brief, and what to ask
+      </h2>
       <div
         role="tablist"
         className="flex gap-5"
@@ -158,7 +163,7 @@ function BriefPreview({ items, onToggleDone }: { items: Item[]; onToggleDone: (i
   const rows = briefRows(items);
   const list = checklist(items);
   return (
-    <article className="rounded-[3px] border border-rule bg-sheet px-5 py-4 text-sm">
+    <article className="rounded-xl bg-sheet px-5 py-4 text-sm shadow-[0_1px_2px_rgb(28_37_65/0.12)]">
       <p className="mb-3 text-xs text-ink-soft">Draft, check before sending. Only what the client stated is listed as agreed.</p>
       <dl className="grid grid-cols-[8.5rem_1fr] gap-x-3 gap-y-2">
         {rows.map((r) => (

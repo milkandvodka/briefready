@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { FIELD_KEYS, FIELDS, type FieldKey, type Item, type Status } from "@/lib/engine";
+import { Num } from "./Landing";
 
 const GROUPS: { status: Status; title: string; hint: string; bar: string; text: string }[] = [
   { status: "confirmed", title: "Confirmed", hint: "The client said it clearly. The quote is their exact words.", bar: "border-ok", text: "text-ok" },
@@ -23,8 +24,9 @@ export function ReviewPane({ items, rejected, selected, onSelect, onPatch, onDel
   const [draft, setDraft] = useState("");
   return (
     <section aria-labelledby="rev-h" className="flex flex-col gap-5">
-      <h2 id="rev-h" className="text-sm font-semibold text-ink-soft">
-        Review
+      <h2 id="rev-h" className="flex items-center gap-2 text-sm font-semibold">
+        <Num n={2} />
+        What BriefReady found
       </h2>
       {GROUPS.map((g) => {
         const list = items.filter((i) => i.status === g.status);
@@ -96,7 +98,7 @@ function ItemRow({ it, bar, active, onSelect, onPatch, onDelete }: { it: Item; b
     <li
       id={`item-${it.id}`}
       onClick={() => onSelect(it.id)}
-      className={`border-l-4 ${bar} bg-sheet py-2 pl-3 pr-2 ${active ? "ring-2 ring-pen" : ""}`}
+      className={`rounded-r-lg border-l-4 ${bar} bg-sheet py-2 pl-3 pr-2 shadow-[0_1px_2px_rgb(28_37_65/0.08)] ${active ? "ring-2 ring-pen" : ""}`}
     >
       <div className="flex items-center gap-2">
         <span className="text-xs font-semibold text-ink-soft">{FIELDS[it.field].label}</span>
